@@ -32,3 +32,10 @@ export function notifySessionChange() {
     channel.close();
   }
 }
+
+export async function withSessionLock<T>(operation: () => Promise<T>): Promise<T> {
+  // A second tab must send its request after the first response updates the session cookie.
+  return navigator.locks
+    ? await navigator.locks.request(sessionEvent, operation)
+    : operation();
+}

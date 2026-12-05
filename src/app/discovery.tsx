@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import type {
@@ -19,6 +20,9 @@ function opportunityKey(opportunity: Opportunity) {
 }
 
 type CardAnalysis = AnalysisOutcome | { status: "loading" };
+
+import { httpsLink, listingKey } from "@/lib/saved-opportunities";
+import { useSavedOpportunities } from "./saved/use-saved-opportunities";
 
 const fields = [
   ["careerKeyword", "Career keyword", "e.g. IT support"],
@@ -44,6 +48,7 @@ type SearchState =
   | { status: "ready"; data: Results };
 
 export function Discovery() {
+  const saved = useSavedOpportunities();
   const [search, setSearch] = useState({ query: "" });
   const [state, setState] = useState<SearchState>({ status: "loading" });
 
@@ -123,6 +128,8 @@ export function Discovery() {
   const failed = results?.employers.filter((employer) => employer.status === "failed") ?? [];
   const allFailed = failed.length > 0 && failed.length === results?.employers.length;
   const count = results?.opportunities.length ?? 0;
+  const savedKeys = new Set(saved.state.status === "ready"
+    ? saved.state.data.opportunities.map(listingKey) : []);
 
   let status = `${count} ${count === 1 ? "opportunity" : "opportunities"} found.`;
   if (state.status === "loading") status = "Loading opportunities…";
@@ -186,6 +193,16 @@ export function Discovery() {
             Retry search
           </button>
         ) : null}
+        {saved.state.status === "error" && (
+          <p className="results-status">
+            Saved opportunities unavailable.{" "}
+            <button className="secondary" type="button" onClick={() => void saved.reload()}>Retry saved list</button>
+          </p>
+        )}
+        <p className="analysis-status" role="status">
+          {saved.state.status === "loading" && "Checking saved opportunities…"}
+          {saved.message}
+        </p>
         {count > 0 && (
           <ul className="cards">
             {results?.opportunities.map((opportunity) => (
@@ -195,6 +212,15 @@ export function Discovery() {
                   analysis={analysis?.key === opportunityKey(opportunity) ? analysis.state : undefined}
                   analysisDisabled={!prepared.profile || analysis?.state.status === "loading" || retryAt !== null}
                   onAnalyze={() => void analyze(opportunity)}
+                  saveAction={saved.state.status === "signed-out" ? (
+                    <Link href="/account">Sign in to save</Link>
+                  ) : saved.state.status === "ready" ? (
+                    <button className="secondary" type="button" disabled={saved.pending !== null || savedKeys.has(listingKey(opportunity))}
+                      onClick={() => void saved.change(opportunity, "POST")}
+                      aria-label={`${savedKeys.has(listingKey(opportunity)) ? "Saved" : "Save"} ${opportunity.title} at ${opportunity.companyName}`}>
+                      {saved.pending === listingKey(opportunity) ? "Saving…" : savedKeys.has(listingKey(opportunity)) ? "Saved" : "Save opportunity"}
+                    </button>
+                  ) : null}
                 />
               </li>
             ))}
@@ -205,20 +231,12 @@ export function Discovery() {
   );
 }
 
-function httpsLink(value: string | null) {
-  if (!value) return null;
-  try {
-    return new URL(value).protocol === "https:" ? value : null;
-  } catch {
-    return null;
-  }
-}
-
-function OpportunityCard({ opportunity, analysis, analysisDisabled, onAnalyze }: {
+function OpportunityCard({ opportunity, analysis, analysisDisabled, onAnalyze, saveAction }: {
   opportunity: Opportunity;
   analysis?: CardAnalysis;
   analysisDisabled: boolean;
   onAnalyze: () => void;
+  saveAction: React.ReactNode;
 }) {
   const [check, setCheck] = useState<AvailabilityVerification | "checking" | "error" | null>(null);
   const listing = httpsLink(opportunity.sourceUrl);
@@ -277,6 +295,7 @@ function OpportunityCard({ opportunity, analysis, analysisDisabled, onAnalyze }:
       </div>
 
       <div className="actions card-actions">
+        {saveAction}
         {listing && <a href={listing} aria-label={`View listing for ${opportunity.title} at ${opportunity.companyName}`}>View listing ↗</a>}
         {application && application !== listing && (
           <a href={application} aria-label={`Open application for ${opportunity.title} at ${opportunity.companyName}`}>Open application ↗</a>

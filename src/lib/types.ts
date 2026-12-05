@@ -6,6 +6,7 @@ export type DeadlineEvidence =
 
 export type Opportunity = {
   sourceProvider: OpportunityProvider;
+  boardId: string;
   sourceId: string;
   companyName: string;
   title: string;

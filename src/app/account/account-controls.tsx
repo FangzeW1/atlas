@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { accountLimits } from "@/lib/auth/policy";
 
-import { getUser, notifySessionChange, watchSession, type User } from "./session";
+import { getUser, notifySessionChange, watchSession, withSessionLock, type User } from "./session";
 type Action = "sign-up/email" | "sign-in/email" | "update-user" | "sign-out";
 
 function failureMessage(action: Action, response: Response) {
@@ -83,18 +83,24 @@ export function AccountControls() {
     setMessage("");
 
     try {
-      const response = await fetch(`/api/auth/${action}`, {
+      const send = () => fetch(`/api/auth/${action}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
+      const response = await (action === "sign-in/email" || action === "sign-out"
+        ? withSessionLock(send)
+        : send());
       if (!response.ok) {
-        if (response.status === 409 && action === "update-user") {
+        if (response.status === 409 && (action === "update-user" || action === "sign-in/email")) {
           const current = await getUser();
           userId.current = current?.id ?? null;
           form.reset();
           setUser(current);
-          setMessage("Your account changed. The display name wasn’t updated.");
+          setRegister(false);
+          setMessage(action === "sign-in/email"
+            ? "An account is already signed in. Sign out before switching accounts."
+            : "Your account changed. The display name wasn’t updated.");
           return;
         }
         if (response.status === 401 && user) {

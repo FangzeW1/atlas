@@ -20,18 +20,23 @@ const { createAccountHandler } = require("./auth/http.ts");
 const origin = "https://atlas.example.test";
 const credentials = { email: "student@example.test", password: "a long sample passphrase" };
 
-function setup(context) {
+function setup(context, { phase5aOnly = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "atlas-auth-"));
   const path = join(dir, "test.sqlite");
   const migrate = () => execFileSync(process.execPath, ["scripts/migrate-db.mjs"], {
     env: { ...process.env, DATABASE_PATH: path },
     encoding: "utf8",
   });
-  const initialMigration = migrate();
+  const initialMigration = phase5aOnly ? "" : migrate();
   const database = new Database(path);
   database.pragma("foreign_keys = ON");
+  if (phase5aOnly) {
+    database.exec(readFileSync("db/migrations/001-auth.sql", "utf8"));
+    database.exec("CREATE TABLE atlas_migrations (name TEXT PRIMARY KEY NOT NULL)");
+    database.prepare("INSERT INTO atlas_migrations (name) VALUES (?)").run("001-auth.sql");
+  }
   context.after(() => {
-    database.close();
+    if (database.open) database.close();
     rmSync(dir, { recursive: true, force: true });
   });
 
@@ -44,7 +49,7 @@ function setup(context) {
       body: body === undefined ? undefined : JSON.stringify(body),
     }));
   }
-  return { database, request, migrate, initialMigration };
+  return { database, path, auth, request, migrate, initialMigration };
 }
 
 function sessionCookie(response) {
@@ -120,4 +125,204 @@ test("credential requests have a shared rate limit and bounded concurrency despi
   const limited = await request("sign-in/email", credentials);
   assert.equal(limited.status, 429);
   assert.ok(Number(limited.headers.get("Retry-After")) > 0);
+});
+
+const { createSavedOpportunitiesHandler } = require("./saved-opportunities-http.ts");
+const { retrieveLeverOpportunities } = require("./lever.ts");
+const savedIdentity = { sourceProvider: "lever", boardId: "duetti", sourceId: "posting-1" };
+const listing = {
+  id: "posting-1", text: "IT Support",
+  categories: { location: "New York", allLocations: ["New York", "Remote"] },
+  hostedUrl: "https://jobs.lever.co/duetti/posting-1",
+  applyUrl: "https://jobs.lever.co/duetti/posting-1/apply",
+};
+
+async function savedUser(request, email) {
+  const profile = { email, password: credentials.password };
+  assert.equal((await request("sign-up/email", { ...profile, name: "Student" })).status, 204);
+  const cookie = sessionCookie(await request("sign-in/email", profile));
+  const user = await (await request("get-session", undefined, cookie)).json();
+  return { cookie, id: user.id };
+}
+
+function savedRequest(handler, method, user, fields = savedIdentity, options = {}) {
+  const headers = new Headers({
+    Origin: origin,
+    "Content-Type": "application/json",
+    ...options.headers,
+  });
+  if (user) headers.set("Cookie", user.cookie);
+  const request = new Request(origin + "/api/saved-opportunities", {
+    method, headers,
+    body: method === "GET" ? undefined : JSON.stringify({ expectedUserId: user?.id, ...fields }),
+    signal: options.signal,
+  });
+  return handler(request).then((response) => {
+    assert.equal(response.headers.get("cache-control"), "private, no-store");
+    return response;
+  });
+}
+
+test("private saves enforce session, origin, JSON and registered listing identities", async (context) => {
+  const { database, auth, request } = setup(context);
+  let lookedUp = 0;
+  const handler = createSavedOpportunitiesHandler(database, auth, origin, async () => {
+    lookedUp++;
+    return { ok: true, opportunities: [] };
+  });
+  for (const method of ["GET", "POST", "DELETE"]) {
+    assert.equal((await savedRequest(handler, method)).status, 401);
+  }
+  const user = await savedUser(request, "saved-validation@example.test");
+  for (const method of ["POST", "DELETE"]) {
+    assert.equal((await savedRequest(handler, method, user, savedIdentity, {
+      headers: { Origin: "https://other.example.test" },
+    })).status, 403);
+    assert.equal((await savedRequest(handler, method, user, savedIdentity, {
+      headers: { "Content-Type": "text/plain" },
+    })).status, 400);
+    assert.equal((await savedRequest(handler, method, user, { ...savedIdentity, expectedUserId: "stale" })).status, 409);
+  }
+  for (const invalid of [{ boardId: "unregistered" }, { sourceProvider: "other" }, { sourceId: "../other" }]) {
+    assert.equal((await savedRequest(handler, "POST", user, { ...savedIdentity, ...invalid })).status, 400);
+  }
+  assert.equal(lookedUp, 0);
+  assert.equal((await savedRequest(handler, "POST", user)).status, 404);
+  assert.equal(lookedUp, 1);
+});
+
+test("saved snapshots are idempotent, owner scoped and persistent, with removal independent of the source", async (context) => {
+  const { database, path, auth, request } = setup(context);
+  const first = await savedUser(request, "saved-first@example.test");
+  const second = await savedUser(request, "saved-second@example.test");
+  const fetchMock = context.mock.method(globalThis, "fetch", async () => Response.json([listing]));
+  const handler = createSavedOpportunitiesHandler(database, auth, origin);
+  const supplied = {
+    ...savedIdentity, title: "Fake role", employer: "Fake employer",
+    sourceUrl: "https://example.test/fake", location: "Fake location", userId: second.id,
+  };
+  const duplicate = await Promise.all([
+    savedRequest(handler, "POST", first, supplied),
+    savedRequest(handler, "POST", first, supplied),
+  ]);
+  assert.deepEqual(duplicate.map((response) => response.status), [200, 200]);
+  const [snapshot, repeated] = await Promise.all(duplicate.map((response) => response.json()));
+  assert.deepEqual(repeated, snapshot);
+  assert.equal(fetchMock.mock.callCount(), 1);
+  assert.deepEqual(snapshot, {
+    ...savedIdentity, title: "IT Support", employer: "Duetti",
+    location: "New York · Remote", sourceUrl: listing.hostedUrl, applicationUrl: listing.applyUrl,
+    savedAt: snapshot.savedAt,
+  });
+  assert.ok(Number.isFinite(Date.parse(snapshot.savedAt)));
+  assert.deepEqual(await (await savedRequest(handler, "GET", second)).json(), { userId: second.id, opportunities: [] });
+  assert.equal((await savedRequest(handler, "DELETE", second)).status, 204);
+  assert.deepEqual(await (await savedRequest(handler, "GET", first)).json(), { userId: first.id, opportunities: [snapshot] });
+
+  assert.equal((await request("sign-out", {}, first.cookie)).status, 204);
+  const signedInAgain = sessionCookie(await request("sign-in/email", { email: "saved-first@example.test", password: credentials.password }));
+  database.close();
+  const reopened = new Database(path);
+  reopened.pragma("foreign_keys = ON");
+  context.after(() => reopened.close());
+  const reopenedAuth = createAuth(reopened, origin, "isolated-testing-secret-at-least-32-chars");
+  const offline = createSavedOpportunitiesHandler(reopened, reopenedAuth, origin, async () => {
+    assert.fail("Removal must not resolve the source board");
+  });
+  const sameUser = { ...first, cookie: signedInAgain };
+  assert.deepEqual(await (await savedRequest(offline, "GET", sameUser)).json(), { userId: first.id, opportunities: [snapshot] });
+  assert.equal((await savedRequest(offline, "DELETE", sameUser)).status, 204);
+  assert.deepEqual(await (await savedRequest(offline, "GET", sameUser)).json(), { userId: first.id, opportunities: [] });
+});
+
+test("a save waiting on board resolution cannot commit after logout and account switch", async (context) => {
+  const { database, auth, request } = setup(context);
+  const first = await savedUser(request, "waiting-first@example.test");
+  const independentCookie = sessionCookie(await request("sign-in/email", {
+    email: "waiting-first@example.test", password: credentials.password,
+  }));
+  const nextCredentials = { email: "waiting-second@example.test", password: credentials.password };
+  assert.equal((await request("sign-up/email", { ...nextCredentials, name: "Second user" }, first.cookie)).status, 204);
+  const started = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  context.mock.method(globalThis, "fetch", async () => Response.json([listing]));
+  const handler = createSavedOpportunitiesHandler(database, auth, origin, async (employer) => {
+    started.resolve();
+    await release.promise;
+    return retrieveLeverOpportunities(employer);
+  });
+
+  const saving = savedRequest(handler, "POST", first);
+  await started.promise;
+  const replacement = await request("sign-in/email", nextCredentials, first.cookie);
+  assert.equal(replacement.status, 409);
+  assert.equal(replacement.headers.get("cache-control"), "private, no-store");
+  assert.deepEqual(replacement.headers.getSetCookie(), []);
+  assert.equal((await (await request("get-session", undefined, first.cookie)).json()).id, first.id);
+
+  // The supported switch signs out in this browser before the next sign-in.
+  assert.equal((await request("sign-out", {}, first.cookie)).status, 204);
+  const secondCookie = sessionCookie(await request("sign-in/email", nextCredentials));
+  const secondUser = await (await request("get-session", undefined, secondCookie)).json();
+  const second = { id: secondUser.id, cookie: secondCookie };
+  assert.equal((await savedRequest(handler, "POST", second, {
+    ...savedIdentity, expectedUserId: first.id,
+  })).status, 409);
+  release.resolve();
+  assert.equal((await saving).status, 409);
+  assert.equal(database.prepare("SELECT count(*) AS count FROM saved_opportunity").get().count, 0);
+
+  // Signing out one browser leaves a separate session for the same account usable.
+  const independent = { ...first, cookie: independentCookie };
+  assert.equal((await savedRequest(handler, "POST", independent)).status, 200);
+  assert.equal(database.prepare("SELECT user_id FROM saved_opportunity").get().user_id, first.id);
+});
+
+test("a write paused in body parsing cannot return or remove a private save after logout", async (context) => {
+  const { database, auth, request } = setup(context);
+  context.mock.method(globalThis, "fetch", async () => Response.json([listing]));
+  const handler = createSavedOpportunitiesHandler(database, auth, origin, retrieveLeverOpportunities);
+  for (const method of ["POST", "DELETE"]) {
+    const user = await savedUser(request, `body-${method.toLowerCase()}@example.test`);
+    assert.equal((await savedRequest(handler, "POST", user)).status, 200);
+    const reading = Promise.withResolvers();
+    let stream;
+    const body = new ReadableStream({
+      start(controller) { stream = controller; },
+      pull() { reading.resolve(); },
+    }, { highWaterMark: 0 });
+    const writing = handler(new Request(origin + "/api/saved-opportunities", {
+      method,
+      headers: { Origin: origin, Cookie: user.cookie, "Content-Type": "application/json" },
+      body,
+      duplex: "half",
+    }));
+    await reading.promise;
+    assert.equal((await request("sign-out", {}, user.cookie)).status, 204);
+    stream.enqueue(new TextEncoder().encode(JSON.stringify({ ...savedIdentity, expectedUserId: user.id })));
+    stream.close();
+    const rejected = await writing;
+    assert.equal(rejected.status, 409);
+    assert.equal(rejected.headers.get("cache-control"), "private, no-store");
+    assert.deepEqual(await rejected.json(), { error: "account_changed" });
+    assert.ok(database.prepare("SELECT 1 FROM saved_opportunity WHERE user_id = ?").get(user.id));
+  }
+});
+
+test("migration 002 upgrades a populated Phase 5A database without changing sessions or accounts", async (context) => {
+  const { database, auth, request, migrate } = setup(context, { phase5aOnly: true });
+  const user = await savedUser(request, credentials.email);
+  const snapshot = (table) => database.prepare(`SELECT * FROM "${table}"`).all();
+  const before = ["user", "session", "account"].map(snapshot);
+  assert.equal(database.prepare("SELECT count(*) AS count FROM sqlite_master WHERE name = 'saved_opportunity'").get().count, 0);
+
+  assert.match(migrate(), /Applied 002-saved-opportunities.sql/);
+  assert.equal(migrate(), "");
+  assert.deepEqual(["user", "session", "account"].map(snapshot), before);
+  assert.deepEqual(database.pragma("foreign_key_check"), []);
+
+  context.mock.method(globalThis, "fetch", async () => Response.json([listing]));
+  const handler = createSavedOpportunitiesHandler(database, auth, origin, retrieveLeverOpportunities);
+  assert.equal((await savedRequest(handler, "POST", user)).status, 200);
+  assert.equal(database.prepare("SELECT user_id FROM saved_opportunity").get().user_id, user.id);
 });
