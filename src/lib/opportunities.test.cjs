@@ -647,3 +647,101 @@ test("validation derives an empty supporting excerpt array when evidence is abse
     { ...modelAnalysis, supportingExcerpts: [] },
   );
 });
+
+test("verification resolves one registered listing before checking its application URL", async (context) => {
+  const { POST } = require("../app/api/opportunities/verify/route.ts");
+  const selectedUrl = "https://jobs.lever.co/duetti/selected/apply";
+  const calls = [];
+  context.mock.method(globalThis, "fetch", async (url, options) => {
+    calls.push([url, options.method ?? "GET"]);
+    if (options.method === "HEAD") return new Response(null, { status: 410 });
+
+    return Response.json([
+      { id: "other", text: "Other role", applyUrl: "https://jobs.lever.co/duetti/other/apply" },
+      { id: "selected", text: "Selected role", applyUrl: selectedUrl },
+    ]);
+  });
+
+  const response = await POST(new Request(
+    "http://localhost/api/opportunities/verify?sourceProvider=lever&employer=Duetti&sourceId=selected&applicationUrl=https://example.com/ignored",
+    { method: "POST" },
+  ));
+
+  assert.equal(response.status, 200);
+  const evidence = await response.json();
+  assert.equal(evidence.status, "unavailable");
+  assert.equal(evidence.httpStatus, 410);
+  assert.ok(Number.isFinite(Date.parse(evidence.checkedAt)));
+  assert.deepEqual(calls, [
+    ["https://api.lever.co/v0/postings/duetti?mode=json", "GET"],
+    [selectedUrl, "HEAD"],
+  ]);
+});
+
+test("verification skips application checks for unregistered or missing listings", async (context) => {
+  const { POST } = require("../app/api/opportunities/verify/route.ts");
+  const fetchMock = context.mock.method(globalThis, "fetch", async () => Response.json([]));
+  const base = "http://localhost/api/opportunities/verify?sourceProvider=lever&sourceId=missing";
+  const invalid = await POST(new Request(base + "&employer=Unregistered", { method: "POST" }));
+  assert.equal(invalid.status, 400);
+  assert.equal(fetchMock.mock.callCount(), 0);
+
+  const missing = await POST(new Request(base + "&employer=Duetti", { method: "POST" }));
+  assert.equal(missing.status, 404);
+  assert.equal(fetchMock.mock.callCount(), 1);
+});
+
+test("discovery shares successful boards across filters and retries a failed board", async (context) => {
+  const { GET } = require("../app/api/opportunities/route.ts");
+  const clock = context.mock.method(Date, "now", () => 1_000);
+  const duetti = "https://api.lever.co/v0/postings/duetti?mode=json";
+  const syntax = "https://api.lever.co/v0/postings/syntax?mode=json";
+  const calls = [];
+  const firstDuetti = Promise.withResolvers();
+  let duettiAttempts = 0;
+  context.mock.method(globalThis, "fetch", async (url) => {
+    calls.push(url);
+    if (url === duetti && ++duettiAttempts === 1) return firstDuetti.promise;
+    const posting = url === syntax
+      ? { id: "support", text: "IT Support", workplaceType: "on-site" }
+      : { id: "intern", text: "Security Intern", workplaceType: "hybrid" };
+    return Response.json([posting]);
+  });
+
+  const search = async (query = "") => {
+    const response = await GET(new Request("http://localhost/api/opportunities" + query));
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+
+  const initial = search();
+  const overlapping = search("?careerKeyword=security");
+  // Both boards start while Duetti is still pending. Overlapping searches share those requests.
+  const initialCalls = [...calls];
+  firstDuetti.reject(new DOMException("Timed out", "TimeoutError"));
+  const [partial, filteredPartial] = await Promise.all([initial, overlapping]);
+  assert.deepEqual(initialCalls, [duetti, syntax]);
+  assert.deepEqual(partial.employers.map(({ status }) => status), ["failed", "success"]);
+  assert.match(partial.employers[0].error, /timed out/);
+  assert.deepEqual(partial.opportunities.map(({ sourceId }) => sourceId), ["support"]);
+  assert.equal(filteredPartial.totalCount, 0);
+
+  clock.mock.mockImplementation(() => 2_000);
+  const retry = await search("?careerKeyword=security");
+  assert.deepEqual(calls, [duetti, syntax, duetti]);
+  assert.deepEqual(retry.employers.map(({ status }) => status), ["success", "success"]);
+  assert.deepEqual(retry.opportunities.map(({ sourceId }) => sourceId), ["intern"]);
+
+  clock.mock.mockImplementation(() => 300_999);
+  const cached = await search("?workplaceType=on-site");
+  assert.equal(calls.length, 3);
+  assert.deepEqual(cached.opportunities.map(({ sourceId }) => sourceId), ["support"]);
+
+  clock.mock.mockImplementation(() => 301_000);
+  await search();
+  assert.deepEqual(calls, [duetti, syntax, duetti, syntax]);
+
+  // Direct retrieval still bypasses the discovery cache.
+  await retrieveLeverOpportunities(employer);
+  assert.deepEqual(calls, [duetti, syntax, duetti, syntax, duetti]);
+});

@@ -1,11 +1,11 @@
-import { EMPLOYERS } from "@/lib/companies";
-import { retrieveLeverOpportunities } from "@/lib/lever";
-import { filterOpportunities } from "@/lib/opportunities";
+import { EMPLOYERS } from "../../../lib/companies";
+import { retrieveDiscoveryBoard } from "../../../lib/discovery-boards";
+import { filterOpportunities } from "../../../lib/opportunities";
 import type {
   EmployerRetrievalStatus,
   Opportunity,
   OpportunityFilters,
-} from "@/lib/types";
+} from "../../../lib/types";
 
 function readFilter(searchParams: URLSearchParams, name: string) {
   const value = searchParams.get(name)?.trim();
@@ -25,7 +25,7 @@ export async function GET(request: Request) {
       try {
         return {
           employer,
-          result: await retrieveLeverOpportunities(employer),
+          result: await retrieveDiscoveryBoard(employer),
         };
       } catch {
         return {
