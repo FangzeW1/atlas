@@ -1,0 +1,94 @@
+name: atlas-production
+
+x-runtime: &runtime
+  image: ${ATLAS_IMAGE:?Set the GHCR release image by digest}
+  platform: linux/amd64
+  init: true
+  security_opt:
+    - no-new-privileges:true
+  mem_limit: ${ATLAS_MEMORY_LIMIT:-320m}
+  memswap_limit: ${ATLAS_MEMORY_SWAP_LIMIT:-448m}
+  cpus: ${ATLAS_CPUS:-0.75}
+  pids_limit: ${ATLAS_PIDS_LIMIT:-128}
+  volumes:
+    - atlas-data:/data
+
+services:
+  app:
+    <<: *runtime
+    restart: unless-stopped
+    stop_grace_period: 65s
+    environment:
+      BETTER_AUTH_URL: https://${ATLAS_HOSTNAME:-atlas.fwang-is373.lol}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Set a stable production auth secret}
+      DATABASE_PATH: /data/atlas.sqlite
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_MODEL: ${GROQ_MODEL:-}
+    networks:
+      - proxy
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: ${ATLAS_PROXY_NETWORK:-atlas-review-proxy}
+      traefik.http.services.atlas-production.loadbalancer.server.port: "3000"
+      traefik.http.services.atlas-production.loadbalancer.passhostheader: "true"
+
+      traefik.http.routers.atlas-production-http.rule: "Host(`${ATLAS_HOSTNAME:-atlas.fwang-is373.lol}`)"
+      traefik.http.routers.atlas-production-http.entrypoints: ${TRAEFIK_HTTP_ENTRYPOINT:?Set the existing HTTP entrypoint}
+      traefik.http.routers.atlas-production-http.middlewares: atlas-production-https
+      traefik.http.routers.atlas-production-http.service: noop@internal
+      traefik.http.middlewares.atlas-production-https.redirectscheme.scheme: https
+      traefik.http.middlewares.atlas-production-https.redirectscheme.permanent: "true"
+
+      traefik.http.routers.atlas-production.rule: "Host(`${ATLAS_HOSTNAME:-atlas.fwang-is373.lol}`)"
+      traefik.http.routers.atlas-production.entrypoints: ${TRAEFIK_HTTPS_ENTRYPOINT:?Set the existing HTTPS entrypoint}
+      traefik.http.routers.atlas-production.tls: "true"
+      traefik.http.routers.atlas-production.tls.certresolver: ${TRAEFIK_CERT_RESOLVER:?Set the existing ACME resolver}
+      traefik.http.routers.atlas-production.priority: "10"
+      traefik.http.routers.atlas-production.service: atlas-production
+      traefik.http.routers.atlas-production.middlewares: atlas-invited-reviewers@file
+
+      traefik.http.routers.atlas-production-credentials.rule: "Host(`${ATLAS_HOSTNAME:-atlas.fwang-is373.lol}`) && Method(`POST`) && (PathPrefix(`/api/auth/sign-in/email`) || PathPrefix(`/api/auth/sign-up/email`))"
+      traefik.http.routers.atlas-production-credentials.entrypoints: ${TRAEFIK_HTTPS_ENTRYPOINT:?Set the existing HTTPS entrypoint}
+      traefik.http.routers.atlas-production-credentials.tls: "true"
+      traefik.http.routers.atlas-production-credentials.tls.certresolver: ${TRAEFIK_CERT_RESOLVER:?Set the existing ACME resolver}
+      traefik.http.routers.atlas-production-credentials.priority: "100"
+      traefik.http.routers.atlas-production-credentials.service: atlas-production
+      traefik.http.routers.atlas-production-credentials.middlewares: atlas-invited-reviewers@file,atlas-production-credential-rate,atlas-production-credential-body
+      traefik.http.middlewares.atlas-production-credential-rate.ratelimit.average: "4"
+      traefik.http.middlewares.atlas-production-credential-rate.ratelimit.period: 1m
+      traefik.http.middlewares.atlas-production-credential-rate.ratelimit.burst: "4"
+      traefik.http.middlewares.atlas-production-credential-rate.ratelimit.sourcecriterion.ipstrategy.ipv6subnet: "64"
+      traefik.http.middlewares.atlas-production-credential-body.buffering.maxrequestbodybytes: "4096"
+
+      traefik.http.routers.atlas-production-analysis.rule: "Host(`${ATLAS_HOSTNAME:-atlas.fwang-is373.lol}`) && Method(`POST`) && PathPrefix(`/api/opportunities/analyze`)"
+      traefik.http.routers.atlas-production-analysis.entrypoints: ${TRAEFIK_HTTPS_ENTRYPOINT:?Set the existing HTTPS entrypoint}
+      traefik.http.routers.atlas-production-analysis.tls: "true"
+      traefik.http.routers.atlas-production-analysis.tls.certresolver: ${TRAEFIK_CERT_RESOLVER:?Set the existing ACME resolver}
+      traefik.http.routers.atlas-production-analysis.priority: "100"
+      traefik.http.routers.atlas-production-analysis.service: atlas-production
+      traefik.http.routers.atlas-production-analysis.middlewares: atlas-invited-reviewers@file,atlas-production-analysis-rate,atlas-production-analysis-body
+      traefik.http.middlewares.atlas-production-analysis-rate.ratelimit.average: "2"
+      traefik.http.middlewares.atlas-production-analysis-rate.ratelimit.period: 1m
+      traefik.http.middlewares.atlas-production-analysis-rate.ratelimit.burst: "2"
+      traefik.http.middlewares.atlas-production-analysis-rate.ratelimit.sourcecriterion.ipstrategy.ipv6subnet: "64"
+      traefik.http.middlewares.atlas-production-analysis-body.buffering.maxrequestbodybytes: "12000"
+
+  maintenance:
+    <<: *runtime
+    profiles: [maintenance]
+    network_mode: none
+    labels:
+      traefik.enable: "false"
+    environment:
+      DATABASE_PATH: /data/atlas.sqlite
+    command: ["node", "scripts/migrate-db.mjs"]
+
+networks:
+  proxy:
+    external: true
+    name: ${ATLAS_PROXY_NETWORK:-atlas-review-proxy}
+
+volumes:
+  atlas-data:
+    external: true
+    name: ${ATLAS_DATA_VOLUME:-atlas-production-data}
