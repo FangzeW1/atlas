@@ -1,10 +1,8 @@
-FROM node:22-bookworm-slim AS base
+FROM node:22-alpine AS base
 WORKDIR /app
 
 FROM base AS build
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends python3 make g++ \
-    && rm -rf /var/lib/apt/lists/*
+RUN apk add --no-cache python3 make g++
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY . .
@@ -13,11 +11,7 @@ RUN npm run build \
 
 FROM base AS runtime
 ENV NODE_ENV=production
-# Apply available Bookworm security updates for packages flagged in the base.
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends --only-upgrade \
-        libpam-modules libpam-modules-bin libpam-runtime libpam0g libzstd1 zlib1g \
-    && rm -rf /var/lib/apt/lists/* \
+RUN apk upgrade --no-cache \
     && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn-v* \
     && rm -f /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
         /usr/local/bin/yarn /usr/local/bin/yarnpkg \
