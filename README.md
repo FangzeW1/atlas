@@ -71,3 +71,60 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+
+## Local accounts
+
+Use Node.js 22 and run `npm ci`. Copy `.env.example` to `.env.local` if you
+don't already have one. Otherwise add the account settings from the example to
+your existing file. Set `BETTER_AUTH_SECRET` to the output of
+`openssl rand -hex 32`, use `BETTER_AUTH_URL=http://localhost:3000`, and set
+`DATABASE_PATH=./data/atlas.sqlite`. Set the URL to the exact browser origin,
+without a trailing slash. Leave any existing Groq settings in place.
+
+Run `npm run db:migrate` and then `npm run dev`. Open **Account** from the
+header. Register with a name, email, and a password of 15 to 128 characters,
+then sign in. To avoid revealing registered emails in the signup response,
+registration and sign-in are separate steps. The sign-in error is generic.
+Email ownership is unverified, and password recovery is unavailable in this
+phase.
+
+### Schema and migrations
+
+`db/migrations/001-auth.sql` was generated with Better Auth 1.7.29 using:
+
+```bash
+npx --yes auth@1.7.29 generate --config scripts/auth-schema.ts --output db/migrations/001-auth.sql --yes
+```
+
+Use this command to reproduce the initial schema in an empty output location.
+For upgrades, review the generated schema against the applied migrations and
+add a new numbered SQL migration. Run `npm run db:migrate` before starting the
+app. It applies pending files transactionally, records each filename, and can
+be rerun. Migrations are never applied as part of build or startup. Back up the
+database before upgrades and keep migrations after they're applied.
+
+### Security and deployment
+
+- Better Auth stores scrypt password hashes and database-backed sessions.
+  A session expires seven days after sign-in and is revoked on sign-out.
+  Session cookie caching is disabled. HTTPS uses Secure, HttpOnly, SameSite=Lax
+  cookies. Plain HTTP is allowed for loopback development only. Keep the
+  auth secret stable across restarts and out of source control.
+- The account route exposes only signup, sign-in, sign-out, current-user
+  lookup, and display-name updates. Writes require JSON and the exact
+  configured Origin. Better Auth still checks the session and its origin
+  protections. Account responses are private and uncached. The client
+  rechecks on page entry, browser focus, and back/forward restoration.
+- The app ignores client IP forwarding headers. Across signup and sign-in,
+  each Node process allows 20 credential attempts per minute and at most two
+  credential requests at a time. These limits reset on restart and callers
+  share the same allowance. Before exposing signup publicly, require a TLS
+  reverse proxy with per-client rate limits on both credential endpoints,
+  body-size and request time limits, and no caching for `/api/auth/*`.
+  Derive client addresses at the proxy from trusted connections. Keep the
+  app listener private so requests cannot bypass those controls.
+- Deploy on Node.js 22 with the native SQLite addon built or installed for the
+  target OS and architecture. Put `DATABASE_PATH` on a persistent, private
+  local volume writable by the app UID. Back up SQLite using a consistent
+  database backup and test restore. Run one app process initially and measure
+  peak memory under concurrent sign-ins before using a 1 GB host.

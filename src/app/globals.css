@@ -120,3 +120,12 @@ blockquote { border-inline-start: 2px solid var(--accent); padding-inline-start:
 @media (max-width: 32rem) {
   .profile-grid { grid-template-columns: 1fr; }
 }
+
+.site-nav { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.account-link { min-width: 0; max-width: min(60%, 20rem); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account-page { max-width: 34rem; padding-bottom: 3rem; }
+.account-panel { padding: clamp(1rem, 3vw, 1.65rem); overflow-wrap: anywhere; }
+.account-panel h2 { font-size: 1.3rem; }
+.account-fields { display: grid; gap: .85rem; margin-block: .85rem; }
+.account-fields button { justify-self: start; }
+.account-status:not(:empty) { margin-top: .85rem; }

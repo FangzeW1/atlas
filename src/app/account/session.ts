@@ -1,0 +1,34 @@
+export type User = { id: string; email: string; name: string };
+
+const sessionEvent = "atlas:account-session";
+
+export async function getUser(signal?: AbortSignal): Promise<User | null> {
+  const response = await fetch("/api/auth/get-session", { cache: "no-store", signal });
+  if (!response.ok) throw new Error("Session unavailable");
+  return response.json();
+}
+
+export function watchSession(refresh: () => void) {
+  const channel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel(sessionEvent) : null;
+  channel?.addEventListener("message", refresh);
+  window.addEventListener(sessionEvent, refresh);
+  window.addEventListener("focus", refresh);
+  window.addEventListener("pageshow", refresh);
+
+  return () => {
+    channel?.close();
+    window.removeEventListener(sessionEvent, refresh);
+    window.removeEventListener("focus", refresh);
+    window.removeEventListener("pageshow", refresh);
+  };
+}
+
+export function notifySessionChange() {
+  // Other tabs re-read their session. The message carries no account information.
+  window.dispatchEvent(new Event(sessionEvent));
+  if (typeof BroadcastChannel !== "undefined") {
+    const channel = new BroadcastChannel(sessionEvent);
+    channel.postMessage(null);
+    channel.close();
+  }
+}
