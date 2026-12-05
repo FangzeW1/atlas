@@ -40,3 +40,18 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Local SQLite databases and sidecars
+/data/
+*.sqlite
+*.sqlite-*
+*.sqlite.*
+*.sqlite~
+*.sqlite3
+*.sqlite3-*
+*.sqlite3.*
+*.sqlite3~
+*.db
+*.db-*
+*.db.*
+*.db~
