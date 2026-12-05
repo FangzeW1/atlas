@@ -62,6 +62,18 @@ export type OpportunityAnalysis = {
   importantUncertainties: string[];
 };
 
+export type OpportunityAnalysisResponse = {
+  opportunity: {
+    sourceProvider: OpportunityProvider;
+    employer: string;
+    sourceId: string;
+    title: string;
+  };
+  deadlineEvidence: DeadlineEvidence;
+  availabilityVerification: AvailabilityVerification;
+  analysis: OpportunityAnalysis;
+};
+
 export type EmployerRetrievalStatus = {
   companyName: string;
   sourceProvider: OpportunityProvider;

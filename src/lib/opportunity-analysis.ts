@@ -1,3 +1,4 @@
+import { analysisRequestLimits } from "./career-profile";
 import type {
   Opportunity,
   OpportunityAnalysis,
@@ -7,7 +8,6 @@ import type {
 const GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions";
 const GROQ_TIMEOUT_MS = 30_000;
 const MAX_OUTPUT_TOKENS = 2_500;
-const MAX_REQUEST_CHARS = 12_000;
 
 export type AnalysisRequest = {
   sourceProvider: "lever";
@@ -59,7 +59,7 @@ export function parseAnalysisRequest(value: unknown): AnalysisRequest | null {
   const sourceProvider = value.sourceProvider;
   const employer = boundedString(value.employer, 80);
   const sourceId = boundedString(value.sourceId, 200);
-  const careerInterests = boundedString(value.profile.careerInterests, 1_000);
+  const careerInterests = boundedString(value.profile.careerInterests, analysisRequestLimits.careerInterests);
   const rawSkills = value.profile.skills;
 
   if (
@@ -68,14 +68,14 @@ export function parseAnalysisRequest(value: unknown): AnalysisRequest | null {
     !sourceId ||
     !careerInterests ||
     !Array.isArray(rawSkills) ||
-    rawSkills.length > 30
+    rawSkills.length > analysisRequestLimits.skillCount
   ) {
     return null;
   }
 
   const skills: string[] = [];
   for (const rawSkill of rawSkills) {
-    const skill = boundedString(rawSkill, 120);
+    const skill = boundedString(rawSkill, analysisRequestLimits.skillLength);
     if (!skill) {
       return null;
     }
@@ -85,11 +85,11 @@ export function parseAnalysisRequest(value: unknown): AnalysisRequest | null {
   const experience =
     value.profile.experience === undefined
       ? undefined
-      : boundedString(value.profile.experience, 2_000, true);
+      : boundedString(value.profile.experience, analysisRequestLimits.experience, true);
   const education =
     value.profile.education === undefined
       ? undefined
-      : boundedString(value.profile.education, 1_500, true);
+      : boundedString(value.profile.education, analysisRequestLimits.education, true);
 
   if (experience === null || education === null) {
     return null;
@@ -107,7 +107,7 @@ export function parseAnalysisRequest(value: unknown): AnalysisRequest | null {
       skills.join("").length +
       (experience?.length ?? 0) +
       (education?.length ?? 0) >
-    MAX_REQUEST_CHARS
+    analysisRequestLimits.requestSize
   ) {
     return null;
   }
