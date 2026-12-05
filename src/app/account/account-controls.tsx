@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { accountLimits } from "@/lib/auth/policy";
 
-import { getUser, notifySessionChange, watchSession, withSessionLock, type User } from "./session";
+import { getUser, isSignInRequired, notifySessionChange, watchSession, withSessionLock, type User } from "./session";
 type Action = "sign-up/email" | "sign-in/email" | "update-user" | "sign-out";
 
 function failureMessage(action: Action, response: Response) {
@@ -103,7 +103,7 @@ export function AccountControls() {
             : "Your account changed. The display name wasn’t updated.");
           return;
         }
-        if (response.status === 401 && user) {
+        if (user && await isSignInRequired(response)) {
           userId.current = null;
           setUser(null);
           setRegister(false);

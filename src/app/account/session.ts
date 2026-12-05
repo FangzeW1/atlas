@@ -8,6 +8,12 @@ export async function getUser(signal?: AbortSignal): Promise<User | null> {
   return response.json();
 }
 
+export async function isSignInRequired(response: Response): Promise<boolean> {
+  if (response.status !== 403) return false;
+  const body = await response.json().catch(() => null);
+  return body?.error === "sign_in_required";
+}
+
 export function watchSession(refresh: () => void) {
   const channel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel(sessionEvent) : null;
   channel?.addEventListener("message", refresh);

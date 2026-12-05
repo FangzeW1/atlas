@@ -52,6 +52,14 @@ function setup(context, { phase5aOnly = false } = {}) {
   return { database, path, auth, request, migrate, initialMigration };
 }
 
+async function assertForbidden(response, error) {
+  assert.equal(response.status, 403);
+  assert.equal(response.headers.get("WWW-Authenticate"), null);
+  assert.equal(response.headers.get("Cache-Control"), "private, no-store");
+  assert.deepEqual(response.headers.getSetCookie(), []);
+  assert.deepEqual(await response.json(), { error });
+}
+
 function sessionCookie(response) {
   assert.equal(response.status, 204);
   const cookie = response.headers.getSetCookie().find((entry) => entry.includes("session_token="));
@@ -76,7 +84,7 @@ test("migrations are repeatable and registration does not duplicate users or exp
   assert.deepEqual(database.prepare("SELECT email, name FROM user").all(), [{ email: credentials.email, name: "Student" }]);
   const stored = database.prepare("SELECT password FROM account").get().password;
   assert.ok(stored && stored !== credentials.password);
-  assert.equal((await request("sign-in/email", { ...credentials, password: "an incorrect passphrase" })).status, 401);
+  await assertForbidden(await request("sign-in/email", { ...credentials, password: "an incorrect passphrase" }), "account_request_failed");
 });
 
 test("session reads are private, name updates require the owning session, and logout revokes its token", async (context) => {
@@ -84,8 +92,12 @@ test("session reads are private, name updates require the owning session, and lo
   await request("sign-up/email", { ...credentials, name: "Student" });
   const second = { email: "other@example.test", password: credentials.password };
   await request("sign-up/email", { ...second, name: "Other" });
-  assert.equal((await request("update-user", { name: "Anonymous" })).status, 401);
-  assert.equal(await (await request("get-session")).json(), null);
+  await assertForbidden(await request("update-user", { name: "Anonymous" }), "sign_in_required");
+  const signedOut = await request("get-session");
+  assert.equal(signedOut.status, 200);
+  assert.equal(signedOut.headers.get("WWW-Authenticate"), null);
+  assert.equal(signedOut.headers.get("Cache-Control"), "private, no-store");
+  assert.equal(await signedOut.json(), null);
   const firstCookie = sessionCookie(await request("sign-in/email", credentials));
   const secondCookie = sessionCookie(await request("sign-in/email", second));
   const session = await request("get-session", undefined, firstCookie);
@@ -107,8 +119,24 @@ test("session reads are private, name updates require the owning session, and lo
   assert.equal(database.prepare("SELECT count(*) AS count FROM session").get().count, 1);
   database.prepare("UPDATE session SET expiresAt = ?").run(Date.now() - 60_000);
   assert.equal(await (await request("get-session", undefined, secondCookie)).json(), null);
-  assert.equal((await request("update-user", { name: "Expired" }, secondCookie)).status, 401);
+  await assertForbidden(await request("update-user", { name: "Expired" }, secondCookie), "sign_in_required");
   assert.equal((await request("change-password", {}, secondCookie)).status, 404);
+});
+
+test("an upstream 401 after the account session check becomes a private 403 without a challenge", async () => {
+  const handle = createAccountHandler({
+    api: { getSession: async () => ({ user: { id: "reviewer" } }) },
+    handler: async () => new Response(null, {
+      status: 401,
+      headers: { "WWW-Authenticate": 'Basic realm="upstream"' },
+    }),
+  }, origin);
+  const response = await handle(new Request(origin + "/api/auth/update-user", {
+    method: "POST",
+    headers: { Origin: origin, "Content-Type": "application/json" },
+    body: JSON.stringify({ name: "Reviewer", expectedUserId: "reviewer" }),
+  }));
+  await assertForbidden(response, "sign_in_required");
 });
 
 test("credential requests have a shared rate limit and bounded concurrency despite spoofed forwarding headers", async (context) => {
@@ -116,11 +144,11 @@ test("credential requests have a shared rate limit and bounded concurrency despi
   const attempts = await Promise.all(Array.from({ length: 6 }, (_, index) =>
     request("sign-in/email", credentials, null, origin, { "x-forwarded-for": `192.0.2.${index}` }),
   ));
-  assert.equal(attempts.filter((response) => response.status === 401).length, 2);
+  assert.equal(attempts.filter((response) => response.status === 403).length, 2);
   assert.equal(attempts.filter((response) => response.headers.get("Retry-After") === "3").length, 4);
   for (let index = 0; index < 18; index++) {
     const response = await request("sign-in/email", credentials, null, origin, { "x-forwarded-for": `192.0.2.${index + 10}` });
-    assert.equal(response.status, 401);
+    assert.equal(response.status, 403);
   }
   const limited = await request("sign-in/email", credentials);
   assert.equal(limited.status, 429);
@@ -171,13 +199,13 @@ test("private saves enforce session, origin, JSON and registered listing identit
     return { ok: true, opportunities: [] };
   });
   for (const method of ["GET", "POST", "DELETE"]) {
-    assert.equal((await savedRequest(handler, method)).status, 401);
+    await assertForbidden(await savedRequest(handler, method), "sign_in_required");
   }
   const user = await savedUser(request, "saved-validation@example.test");
   for (const method of ["POST", "DELETE"]) {
-    assert.equal((await savedRequest(handler, method, user, savedIdentity, {
+    await assertForbidden(await savedRequest(handler, method, user, savedIdentity, {
       headers: { Origin: "https://other.example.test" },
-    })).status, 403);
+    }), "invalid_origin");
     assert.equal((await savedRequest(handler, method, user, savedIdentity, {
       headers: { "Content-Type": "text/plain" },
     })).status, 400);
@@ -188,6 +216,11 @@ test("private saves enforce session, origin, JSON and registered listing identit
   }
   assert.equal(lookedUp, 0);
   assert.equal((await savedRequest(handler, "POST", user)).status, 404);
+  assert.equal(lookedUp, 1);
+  database.prepare("UPDATE session SET expiresAt = ?").run(Date.now() - 60_000);
+  for (const method of ["GET", "POST", "DELETE"]) {
+    await assertForbidden(await savedRequest(handler, method, user), "sign_in_required");
+  }
   assert.equal(lookedUp, 1);
 });
 
