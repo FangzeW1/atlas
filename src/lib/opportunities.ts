@@ -1,0 +1,76 @@
+import type { Opportunity, OpportunityFilters } from "./types";
+
+const INTERNSHIP_TERM = /\bintern(?:ship)?s?\b/i;
+
+function matchesText(value: string | null, query: string): boolean {
+  return value?.toLowerCase().includes(query.toLowerCase()) ?? false;
+}
+
+function isInternship(opportunity: Opportunity): boolean {
+  return (
+    INTERNSHIP_TERM.test(opportunity.employmentType ?? "") ||
+    INTERNSHIP_TERM.test(opportunity.title)
+  );
+}
+
+function matchesEmploymentType(
+  opportunity: Opportunity,
+  filter: string,
+): boolean {
+  if (INTERNSHIP_TERM.test(filter)) {
+    return isInternship(opportunity);
+  }
+
+  return matchesText(opportunity.employmentType, filter);
+}
+
+export function filterOpportunities(
+  opportunities: Opportunity[],
+  filters: OpportunityFilters,
+): Opportunity[] {
+  const employmentType = filters.employmentType?.trim();
+  const location = filters.location?.trim();
+  const workplaceType = filters.workplaceType?.trim();
+  const careerKeyword = filters.careerKeyword?.trim();
+
+  if (!employmentType && !location && !workplaceType && !careerKeyword) {
+    return opportunities;
+  }
+
+  return opportunities.filter((opportunity) => {
+    if (
+      employmentType &&
+      !matchesEmploymentType(opportunity, employmentType)
+    ) {
+      return false;
+    }
+
+    if (
+      location &&
+      ![
+        opportunity.location,
+        ...(opportunity.additionalLocations ?? []),
+        opportunity.country,
+      ].some((value) => matchesText(value, location))
+    ) {
+      return false;
+    }
+
+    if (
+      workplaceType &&
+      !matchesText(opportunity.workplaceType, workplaceType)
+    ) {
+      return false;
+    }
+
+    if (
+      careerKeyword &&
+      !matchesText(opportunity.title, careerKeyword) &&
+      !matchesText(opportunity.description, careerKeyword)
+    ) {
+      return false;
+    }
+
+    return true;
+  });
+}
