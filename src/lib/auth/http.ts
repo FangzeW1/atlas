@@ -5,10 +5,10 @@ const noStore = { "Cache-Control": "private, no-store" };
 const maxBodyBytes = 4_096;
 const windowMs = 60_000;
 
-function errorResponse(status: number, retryAfter?: number) {
+function errorResponse(status: number, retryAfter?: number, error = "account_request_failed") {
   const headers = new Headers(noStore);
   if (retryAfter !== undefined) headers.set("Retry-After", String(retryAfter));
-  return Response.json({ error: "account_request_failed" }, { status, headers });
+  return Response.json({ error }, { status, headers });
 }
 
 export async function readBody(request: Request) {
@@ -100,13 +100,18 @@ export function createAccountHandler(auth: ReturnType<typeof createAuth>, origin
       }
       if (path === "/update-user") {
         const session = await auth.api.getSession({ headers });
-        if (!session) return errorResponse(401);
+        if (!session) return errorResponse(403, undefined, "sign_in_required");
         if (session.user.id !== expectedUserId) return errorResponse(409);
       }
       if (body) headers.set("Content-Type", "application/json");
       const response = await auth.handler(new Request(`${origin}/api/auth${path}`, {
         method: request.method, headers, body: body ? JSON.stringify(body) : undefined,
       }));
+      // Leave HTTP Basic Auth challenges to the reviewer proxy.
+      if (response.status === 401) {
+        const needsSession = path === "/update-user" || path === "/sign-out";
+        return errorResponse(403, undefined, needsSession ? "sign_in_required" : "account_request_failed");
+      }
       if (!response.ok) return errorResponse(response.status);
 
       const outgoing = new Headers(noStore);

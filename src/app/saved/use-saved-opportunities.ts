@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { watchSession } from "../account/session";
+import { getUser, isSignInRequired, watchSession } from "../account/session";
 import { listingKey, type ListingIdentity, type SavedOpportunity } from "@/lib/saved-opportunities";
 
 type SavedList = { userId: string; opportunities: SavedOpportunity[] };
@@ -29,20 +29,29 @@ export function useSavedOpportunities() {
     loading.current = request;
 
     try {
+      const user = await getUser(request.signal);
+      if (request.signal.aborted) return;
+      if (!user) {
+        setState({ status: "signed-out" });
+        return;
+      }
+
       const response = await fetch("/api/saved-opportunities", {
         cache: "no-store", signal: request.signal,
       });
       if (request.signal.aborted) return;
-      if (response.status === 401) {
+      const signInRequired = await isSignInRequired(response);
+      if (request.signal.aborted) return;
+      if (signInRequired) {
         setState({ status: "signed-out" });
         return;
       }
       if (!response.ok) throw new Error("Saved list unavailable");
       const data: SavedList = await response.json();
-      if (!request.signal.aborted) {
-        current.current = data;
-        setState({ status: "ready", data });
-      }
+      if (request.signal.aborted) return;
+      if (data.userId !== user.id) throw new Error("Account changed while loading saved opportunities");
+      current.current = data;
+      setState({ status: "ready", data });
     } catch {
       if (!request.signal.aborted) setState({ status: "error" });
     }
@@ -79,8 +88,8 @@ export function useSavedOpportunities() {
         }),
       });
       if (request.signal.aborted) return;
-      if (response.status === 401 || response.status === 409) {
-        void reload();
+      if (response.status === 409 || await isSignInRequired(response)) {
+        if (!request.signal.aborted) void reload();
         return;
       }
       if (response.status === 404 && method === "POST") {

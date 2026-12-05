@@ -57,7 +57,7 @@ export function createSavedOpportunitiesHandler(
       const cookie = request.headers.get("cookie");
       if (cookie) headers.set("cookie", cookie);
       const session = await auth.api.getSession({ headers });
-      if (!session) return privateJson({ error: "sign_in_required" }, 401);
+      if (!session) return privateJson({ error: "sign_in_required" }, 403);
       const userId = session.user.id;
       if (!write) return privateJson({ userId, opportunities: list.all(userId) });
 

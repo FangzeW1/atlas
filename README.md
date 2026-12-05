@@ -129,11 +129,21 @@ database before upgrades and keep migrations after they're applied.
   database backup and test restore. Run one app process initially and measure
   peak memory under concurrent sign-ins before using a 1 GB host.
 
+Account API authentication denials return 403 without an HTTP authentication
+challenge. A missing or expired session on a protected account action returns
+`sign_in_required`. Incorrect sign-in credentials return `account_request_failed`.
+A signed-out session lookup returns 200 with `null`.
+
 ## Saved opportunities
 
 Run `npm run db:migrate` to apply migration `002-saved-opportunities.sql`.
 Sign in, use **Save opportunity** on a discovery card, then open **Saved** in
 the header to review or remove it. Discovery still works while signed out.
+The saved list checks `/api/auth/get-session` before fetching private data.
+`/api/saved-opportunities` returns 403 with `sign_in_required` for a missing or
+expired session and 403 with `invalid_origin` for a write from a disallowed
+origin. In the restricted reviewer deployment, Traefik issues the HTTP Basic
+Auth challenge for missing or invalid reviewer credentials.
 
 ATLAS saves listing details from the registered employer board. A saved
 snapshot can remain visible after the employer removes the original posting,
