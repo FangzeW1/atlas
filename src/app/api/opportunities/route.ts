@@ -1,8 +1,25 @@
 import { EMPLOYERS } from "@/lib/companies";
 import { retrieveLeverOpportunities } from "@/lib/lever";
-import type { EmployerRetrievalStatus, Opportunity } from "@/lib/types";
+import { filterOpportunities } from "@/lib/opportunities";
+import type {
+  EmployerRetrievalStatus,
+  Opportunity,
+  OpportunityFilters,
+} from "@/lib/types";
 
-export async function GET() {
+function readFilter(searchParams: URLSearchParams, name: string) {
+  const value = searchParams.get(name)?.trim();
+  return value ? value : undefined;
+}
+
+export async function GET(request: Request) {
+  const searchParams = new URL(request.url).searchParams;
+  const filters: OpportunityFilters = {
+    employmentType: readFilter(searchParams, "employmentType"),
+    location: readFilter(searchParams, "location"),
+    workplaceType: readFilter(searchParams, "workplaceType"),
+    careerKeyword: readFilter(searchParams, "careerKeyword"),
+  };
   const results = await Promise.all(
     EMPLOYERS.map(async (employer) => {
       try {
@@ -22,18 +39,26 @@ export async function GET() {
     }),
   );
 
+  const retrievedOpportunities: Opportunity[] = [];
   const opportunities: Opportunity[] = [];
   const employerStatuses: EmployerRetrievalStatus[] = [];
 
   for (const { employer, result } of results) {
     if (result.ok) {
-      opportunities.push(...result.opportunities);
+      retrievedOpportunities.push(...result.opportunities);
+      const filteredCount = filterOpportunities(
+        result.opportunities,
+        filters,
+      );
+      opportunities.push(...filteredCount);
       employerStatuses.push({
         companyName: employer.name,
         sourceProvider: employer.provider,
         boardId: employer.boardId,
         status: "success",
-        opportunityCount: result.opportunities.length,
+        retrievedCount: result.opportunities.length,
+        filteredCount: filteredCount.length,
+        opportunityCount: filteredCount.length,
       });
     } else {
       employerStatuses.push({
@@ -41,6 +66,8 @@ export async function GET() {
         sourceProvider: employer.provider,
         boardId: employer.boardId,
         status: "failed",
+        retrievedCount: 0,
+        filteredCount: 0,
         opportunityCount: 0,
         error: result.error,
       });
@@ -50,6 +77,8 @@ export async function GET() {
   return Response.json({
     retrievedAt: new Date().toISOString(),
     totalCount: opportunities.length,
+    retrievedCount: retrievedOpportunities.length,
+    filteredCount: opportunities.length,
     employers: employerStatuses,
     opportunities,
   });

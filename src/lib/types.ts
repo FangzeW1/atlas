@@ -1,5 +1,9 @@
 export type OpportunityProvider = "lever";
 
+export type DeadlineEvidence =
+  | { status: "explicit"; supportingText: string }
+  | { status: "not-detected"; supportingText: null };
+
 export type Opportunity = {
   sourceProvider: OpportunityProvider;
   sourceId: string;
@@ -12,8 +16,22 @@ export type Opportunity = {
   workplaceType: string | null;
   listingCreatedAt: string | null;
   description: string | null;
+  deadlineEvidence: DeadlineEvidence;
   sourceUrl: string | null;
   applicationUrl: string | null;
+};
+
+export type OpportunityFilters = {
+  employmentType?: string;
+  location?: string;
+  workplaceType?: string;
+  careerKeyword?: string;
+};
+
+export type AvailabilityVerification = {
+  status: "reachable" | "unavailable" | "inconclusive";
+  checkedAt: string;
+  httpStatus?: number;
 };
 
 export type EmployerRetrievalStatus = {
@@ -21,6 +39,8 @@ export type EmployerRetrievalStatus = {
   sourceProvider: OpportunityProvider;
   boardId: string;
   status: "success" | "failed";
+  retrievedCount: number;
+  filteredCount: number;
   opportunityCount: number;
   error?: string;
 };

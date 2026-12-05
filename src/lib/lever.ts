@@ -1,4 +1,5 @@
 import type { Employer } from "./companies";
+import { detectApplicationDeadline } from "./deadline";
 import type { Opportunity } from "./types";
 
 const LEVER_API_BASE_URL = "https://api.lever.co/v0/postings";
@@ -64,6 +65,9 @@ function normalizePosting(
     workplaceType: optionalString(posting.workplaceType),
     listingCreatedAt: toIsoTimestamp(posting.createdAt),
     description: optionalString(posting.descriptionPlain),
+    deadlineEvidence: detectApplicationDeadline(
+      optionalString(posting.descriptionPlain),
+    ),
     sourceUrl: optionalString(posting.hostedUrl),
     applicationUrl: optionalString(posting.applyUrl),
   };
