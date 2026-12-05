@@ -8,7 +8,8 @@ import {
 } from "@/lib/opportunity-analysis";
 import { retrieveLeverOpportunities } from "@/lib/lever";
 
-const MAX_BODY_CHARS = 12_000;
+import { analysisRequestLimits } from "@/lib/career-profile";
+import type { OpportunityAnalysisResponse } from "@/lib/types";
 
 function errorResponse(error: string, status: number, retryAfter?: number) {
   const headers = new Headers();
@@ -20,14 +21,14 @@ function errorResponse(error: string, status: number, retryAfter?: number) {
 
 export async function POST(request: Request) {
   const contentLength = Number(request.headers.get("content-length"));
-  if (Number.isFinite(contentLength) && contentLength > MAX_BODY_CHARS) {
+  if (Number.isFinite(contentLength) && contentLength > analysisRequestLimits.requestSize) {
     return errorResponse("request_too_large", 413);
   }
 
   let body: unknown;
   try {
     const text = await request.text();
-    if (text.length > MAX_BODY_CHARS) {
+    if (text.length > analysisRequestLimits.requestSize) {
       return errorResponse("request_too_large", 413);
     }
     body = JSON.parse(text);
@@ -106,7 +107,7 @@ export async function POST(request: Request) {
       deadlineEvidence: opportunity.deadlineEvidence,
       availabilityVerification,
       analysis: result.analysis,
-    });
+    } satisfies OpportunityAnalysisResponse);
   } finally {
     permit.release();
   }

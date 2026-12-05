@@ -1,0 +1,99 @@
+/* eslint-disable @typescript-eslint/no-require-imports */
+const assert = require("node:assert/strict");
+const { readFileSync } = require("node:fs");
+const { test } = require("node:test");
+const { createElement } = require("react");
+const { renderToStaticMarkup } = require("react-dom/server");
+const ts = require("typescript");
+
+function loadTypescript(module, filename) {
+  const { outputText } = ts.transpileModule(readFileSync(filename, "utf8"), {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2022,
+      jsx: ts.JsxEmit.ReactJSX,
+    },
+  });
+  module._compile(outputText, filename);
+}
+
+require.extensions[".ts"] = loadTypescript;
+require.extensions[".tsx"] = loadTypescript;
+
+const { analysisRequestLimits, prepareCareerProfile, serializeAnalysisRequest } = require("./career-profile.ts");
+const { parseAnalysisRequest } = require("./opportunity-analysis.ts");
+const { requestAnalysis } = require("./request-analysis.ts");
+const { AnalysisResult } = require("../app/analysis-result.tsx");
+
+const opportunity = { sourceProvider: "lever", companyName: "Duetti", sourceId: "listing-a" };
+const draft = { careerInterests: "  IT support  ", skills: " SQL, , Python  ,", experience: " Help desk ", education: " " };
+const report = {
+  opportunity: { sourceProvider: "lever", employer: "Duetti", sourceId: "listing-a", title: "Support Engineer" },
+  deadlineEvidence: { status: "explicit", supportingText: "Apply by December 20, 2026." },
+  availabilityVerification: { status: "reachable", checkedAt: "2026-12-05T12:00:00.000Z", httpStatus: 200 },
+  analysis: {
+    careerAlignmentExplanation: "The role aligns with the profile.",
+    matchingSkillsAndExperience: [{ item: "Database skills", profileExcerpt: "SQL", jobExcerpt: "Use  SQL\nwith production data." }],
+    qualificationRequirements: [{ requirement: "Ticket handling", jobExcerpt: "Respond to customer tickets." }],
+    potentialGaps: [{ requirement: "Cloud support", jobExcerpt: "Cloud support preferred.", profileExcerpt: null, status: "not-mentioned" }],
+    importantUncertainties: ["Training is unspecified."],
+    supportingExcerpts: ["Use  SQL\nwith production data."],
+  },
+};
+
+test("profile conversion trims text and skills and sends the existing request contract", () => {
+  const expected = { careerInterests: "IT support", skills: ["SQL", "Python"], experience: "Help desk" };
+  const { profile } = prepareCareerProfile(draft);
+  assert.deepEqual(profile, expected);
+  assert.deepEqual(parseAnalysisRequest(JSON.parse(serializeAnalysisRequest(opportunity, profile))), {
+    sourceProvider: "lever", employer: "Duetti", sourceId: "listing-a", profile: expected,
+  });
+});
+
+test("profile input respects required, field, skill and encoded body limits", () => {
+  const invalid = [
+    { careerInterests: "  " },
+    { careerInterests: "x".repeat(analysisRequestLimits.careerInterests + 1) },
+    { skills: Array(analysisRequestLimits.skillCount + 1).fill("SQL").join(",") },
+    { skills: "x".repeat(analysisRequestLimits.skillLength + 1) },
+    { experience: "x".repeat(analysisRequestLimits.experience + 1) },
+    { education: "x".repeat(analysisRequestLimits.education + 1) },
+  ];
+  for (const fields of invalid) assert.ok(prepareCareerProfile({ ...draft, ...fields }).error);
+
+  const { profile } = prepareCareerProfile({ ...draft, experience: "語".repeat(2_000), education: "語".repeat(1_500), careerInterests: "語".repeat(1_000) });
+  assert.ok(profile);
+  assert.equal(serializeAnalysisRequest(opportunity, profile), null);
+});
+
+test("analysis rendering preserves excerpts and separates AI interpretation from independent evidence", () => {
+  const markup = renderToStaticMarkup(createElement(AnalysisResult, { result: report }));
+  assert.match(markup, /AI interpretation.*Career alignment.*Matching skills and experience.*Qualification requirements.*Potential gaps.*Uncertainties.*Supporting excerpts.*Independent evidence/s);
+  assert.match(markup, /<blockquote>Use  SQL\nwith production data\.<\/blockquote>/);
+  assert.match(markup, /Not mentioned in the submitted profile/);
+  assert.match(markup, /Independent evidence.*Apply by December 20, 2026\..*HTTP .*200.*Hiring status is unknown/s);
+});
+
+test("analysis client rejects results for another listing and honors rate-limit retry timing", async (context) => {
+  const mock = context.mock.method(globalThis, "fetch", async () => Response.json(report));
+  const { profile } = prepareCareerProfile(draft);
+  const body = serializeAnalysisRequest(opportunity, profile);
+  assert.deepEqual(await requestAnalysis(opportunity, body), { status: "success", result: report });
+  assert.equal(mock.mock.calls[0].arguments[0], "/api/opportunities/analyze");
+  assert.equal(mock.mock.calls[0].arguments[1].body, body);
+
+  mock.mock.mockImplementation(async () => Response.json({
+    ...report, opportunity: { ...report.opportunity, sourceId: "listing-b" },
+  }));
+  assert.deepEqual(await requestAnalysis(opportunity, body), {
+    status: "error", message: "The analysis didn’t match this listing. Try again.",
+  });
+
+  mock.mock.mockImplementation(async () => Response.json(
+    { error: "analysis_busy" },
+    { status: 429, headers: { "Retry-After": "15" } },
+  ));
+  assert.deepEqual(await requestAnalysis(opportunity, body), {
+    status: "error", message: "AI analysis is busy.", retryAfter: 15,
+  });
+});

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import type {
   AvailabilityVerification,
@@ -8,6 +8,17 @@ import type {
   Opportunity,
   OpportunityFilters,
 } from "@/lib/types";
+
+import { prepareCareerProfile, serializeAnalysisRequest, type ProfileDraft } from "@/lib/career-profile";
+import { requestAnalysis, type AnalysisOutcome } from "@/lib/request-analysis";
+import { AnalysisResult, ApplicationDeadline, ApplicationPageEvidence } from "./analysis-result";
+import { CareerProfileForm } from "./career-profile-form";
+
+function opportunityKey(opportunity: Opportunity) {
+  return JSON.stringify([opportunity.sourceProvider, opportunity.companyName, opportunity.sourceId]);
+}
+
+type CardAnalysis = AnalysisOutcome | { status: "loading" };
 
 const fields = [
   ["careerKeyword", "Career keyword", "e.g. IT support"],
@@ -35,6 +46,41 @@ type SearchState =
 export function Discovery() {
   const [search, setSearch] = useState({ query: "" });
   const [state, setState] = useState<SearchState>({ status: "loading" });
+
+  const [draft, setDraft] = useState<ProfileDraft>({
+    careerInterests: "", skills: "", experience: "", education: "",
+  });
+  const prepared = prepareCareerProfile(draft);
+  const [analysis, setAnalysis] = useState<{ key: string; state: CardAnalysis } | null>(null);
+  const analysisInFlight = useRef(false);
+  const [retryAt, setRetryAt] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (retryAt === null) return;
+    const timer = window.setTimeout(() => setRetryAt(null), Math.max(0, retryAt - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [retryAt]);
+
+  async function analyze(opportunity: Opportunity) {
+    if (!prepared.profile || analysisInFlight.current || retryAt !== null) return;
+    const key = opportunityKey(opportunity);
+    const body = serializeAnalysisRequest(opportunity, prepared.profile);
+    if (!body) {
+      setAnalysis({ key, state: { status: "error", message: "Your profile is too large to send. Shorten it and try again." } });
+      return;
+    }
+    analysisInFlight.current = true;
+    setAnalysis({ key, state: { status: "loading" } });
+    try {
+      const outcome = await requestAnalysis(opportunity, body);
+      if (outcome.status === "error" && outcome.retryAfter) {
+        setRetryAt(Date.now() + outcome.retryAfter * 1_000);
+      }
+      setAnalysis({ key, state: outcome });
+    } finally {
+      analysisInFlight.current = false;
+    }
+  }
 
   useEffect(() => {
     const controller = new AbortController();
@@ -117,6 +163,11 @@ export function Discovery() {
         </div>
       </form>
 
+      <CareerProfileForm draft={draft} onChange={setDraft} error={prepared.error} />
+      <p id="analysis-availability" className="analysis-status" role="status">
+        {retryAt !== null && "Wait before retrying analysis. The buttons will become available automatically."}
+      </p>
+
       <section className="results" aria-labelledby="results-title">
         <h2 id="results-title">Opportunities</h2>
         <p className="results-status" role="status">{status}</p>
@@ -138,8 +189,13 @@ export function Discovery() {
         {count > 0 && (
           <ul className="cards">
             {results?.opportunities.map((opportunity) => (
-              <li key={JSON.stringify([opportunity.sourceProvider, opportunity.companyName, opportunity.sourceId])}>
-                <OpportunityCard opportunity={opportunity} />
+              <li key={opportunityKey(opportunity)}>
+                <OpportunityCard
+                  opportunity={opportunity}
+                  analysis={analysis?.key === opportunityKey(opportunity) ? analysis.state : undefined}
+                  analysisDisabled={!prepared.profile || analysis?.state.status === "loading" || retryAt !== null}
+                  onAnalyze={() => void analyze(opportunity)}
+                />
               </li>
             ))}
           </ul>
@@ -158,18 +214,16 @@ function httpsLink(value: string | null) {
   }
 }
 
-const checkMessages = {
-  reachable: "Application page reachable at time of check.",
-  unavailable: "Application page returned a missing or removed response.",
-  inconclusive: "Application page availability could not be determined.",
-};
-
-function OpportunityCard({ opportunity }: { opportunity: Opportunity }) {
+function OpportunityCard({ opportunity, analysis, analysisDisabled, onAnalyze }: {
+  opportunity: Opportunity;
+  analysis?: CardAnalysis;
+  analysisDisabled: boolean;
+  onAnalyze: () => void;
+}) {
   const [check, setCheck] = useState<AvailabilityVerification | "checking" | "error" | null>(null);
   const listing = httpsLink(opportunity.sourceUrl);
   const application = httpsLink(opportunity.applicationUrl);
   const locations = [opportunity.location, ...(opportunity.additionalLocations ?? [])].filter(Boolean);
-  const deadline = opportunity.deadlineEvidence;
 
   async function checkApplicationPage() {
     setCheck("checking");
@@ -190,7 +244,7 @@ function OpportunityCard({ opportunity }: { opportunity: Opportunity }) {
   let availability = application ? "Application page unchecked." : "Application link unknown.";
   if (check === "checking") availability = "Checking application page…";
   else if (check === "error") availability = "Couldn’t check the current listing. Try again.";
-  else if (check) availability = checkMessages[check.status];
+
 
   return (
     <article className="panel opportunity">
@@ -211,19 +265,12 @@ function OpportunityCard({ opportunity }: { opportunity: Opportunity }) {
       <div className="evidence">
         <div>
           <h4>Application deadline</h4>
-          {deadline.status === "explicit" ? (
-            <blockquote>{deadline.supportingText}</blockquote>
-          ) : (
-            <p>Unknown · No explicit deadline detected in the listing.</p>
-          )}
+          <ApplicationDeadline evidence={opportunity.deadlineEvidence} />
         </div>
         <div>
           <h4>Application page</h4>
           <p role="status">
-            {availability}
-            {check && typeof check === "object" && (
-              <> Checked <time dateTime={check.checkedAt}>{new Date(check.checkedAt).toLocaleString()}</time>.</>
-            )}
+            {check && typeof check === "object" ? <ApplicationPageEvidence check={check} /> : availability}
           </p>
           <p className="muted">Hiring status is unknown.</p>
         </div>
@@ -242,7 +289,19 @@ function OpportunityCard({ opportunity }: { opportunity: Opportunity }) {
             Check application page
           </button>
         )}
+        <button className="secondary analyze-button" type="button"
+          aria-disabled={analysisDisabled} aria-describedby="profile-status analysis-availability"
+          aria-label={`${analysis?.status === "error" ? "Retry analysis" : "Analyze relevance"} for ${opportunity.title} at ${opportunity.companyName}`}
+          onClick={() => { if (!analysisDisabled) onAnalyze(); }}>
+          {analysis?.status === "error" ? "Retry analysis" : "Analyze relevance"}
+        </button>
       </div>
+      <p className="analysis-status" role="status">
+        {analysis?.status === "loading" && "Analyzing this listing…"}
+        {analysis?.status === "error" && analysis.message}
+        {analysis?.status === "success" && "Analysis ready."}
+      </p>
+      {analysis?.status === "success" && <AnalysisResult result={analysis.result} />}
     </article>
   );
 }
