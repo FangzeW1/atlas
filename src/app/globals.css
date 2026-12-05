@@ -129,3 +129,9 @@ blockquote { border-inline-start: 2px solid var(--accent); padding-inline-start:
 .account-fields { display: grid; gap: .85rem; margin-block: .85rem; }
 .account-fields button { justify-self: start; }
 .account-status:not(:empty) { margin-top: .85rem; }
+
+.account-nav { display: flex; align-items: center; justify-content: flex-end; gap: .75rem; min-width: 0; }
+.account-nav .account-link { max-width: min(48vw, 20rem); }
+.saved-page { padding-bottom: 3rem; }
+.saved-page .card-heading h2 { font-size: clamp(1.2rem, 3vw, 1.55rem); }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

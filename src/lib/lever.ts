@@ -54,6 +54,7 @@ function normalizePosting(
 
   return {
     sourceProvider: employer.provider,
+    boardId: employer.boardId,
     sourceId,
     companyName: employer.name,
     title,

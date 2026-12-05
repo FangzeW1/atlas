@@ -128,3 +128,21 @@ database before upgrades and keep migrations after they're applied.
   local volume writable by the app UID. Back up SQLite using a consistent
   database backup and test restore. Run one app process initially and measure
   peak memory under concurrent sign-ins before using a 1 GB host.
+
+## Saved opportunities
+
+Run `npm run db:migrate` to apply migration `002-saved-opportunities.sql`.
+Sign in, use **Save opportunity** on a discovery card, then open **Saved** in
+the header to review or remove it. Discovery still works while signed out.
+
+ATLAS saves listing details from the registered employer board. A saved
+snapshot can remain visible after the employer removes the original posting,
+and you can remove it without contacting the board. Saves belong to the
+signed-in account and persist in the same SQLite database as the account.
+
+To switch accounts in the same browser, sign out before signing in again.
+Signing out revokes that session and leaves sessions on other devices active.
+The app serializes sign-in and sign-out across tabs where Web Locks is
+available. The server rejects sign-in requests that already carry a live
+session. Simultaneous cookie-free requests without the browser lock are
+indistinguishable from sign-ins on separate devices.

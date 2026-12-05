@@ -11,7 +11,7 @@ function errorResponse(status: number, retryAfter?: number) {
   return Response.json({ error: "account_request_failed" }, { status, headers });
 }
 
-async function readBody(request: Request) {
+export async function readBody(request: Request) {
   if (request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
     return null;
   }
@@ -94,6 +94,9 @@ export function createAccountHandler(auth: ReturnType<typeof createAuth>, origin
       for (const name of ["cookie", "origin", "sec-fetch-site", "sec-fetch-mode", "sec-fetch-dest"]) {
         const value = request.headers.get(name);
         if (value) headers.set(name, value);
+      }
+      if (path === "/sign-in/email" && headers.has("cookie") && await auth.api.getSession({ headers })) {
+        return errorResponse(409);
       }
       if (path === "/update-user") {
         const session = await auth.api.getSession({ headers });
