@@ -162,8 +162,8 @@ export ATLAS_TEST_PORT=3000
 export BETTER_AUTH_SECRET="$(openssl rand -hex 32)"
 unset GROQ_API_KEY GROQ_MODEL
 
-docker compose build app &&
-docker compose run --rm --no-deps app npm run db:migrate &&
+docker compose build --pull app &&
+docker compose run --rm --no-deps app node scripts/migrate-db.mjs &&
 docker compose up -d --no-build app
 curl --fail --silent --show-error "http://localhost:$ATLAS_TEST_PORT/api/auth/get-session"
 ```
@@ -174,7 +174,8 @@ settings into the running container. If testing analysis, supply disposable
 `GROQ_API_KEY` and `GROQ_MODEL` at runtime. The build needs neither application
 credentials nor a database.
 
-The image runs `next start` on Node.js 22 as the `node` user. SQLite uses
+The image runs `next start` on Node.js 22 as the `node` user. The runtime
+image uses Node directly for migrations. SQLite uses
 `/data/atlas.sqlite` in a private volume. For a new release, back up the old
 database, stop the app, build the release image, run the one-off migration,
 then start the app. The migration is safe to rerun. To check persistence,
@@ -224,7 +225,7 @@ docker compose run --rm --no-deps app node -e '
   if (result !== "ok") throw new Error(result);
   console.log("SQLite integrity check passed");
 '
-docker compose run --rm --no-deps app npm run db:migrate &&
+docker compose run --rm --no-deps app node scripts/migrate-db.mjs &&
 docker compose up -d --no-build app
 ```
 
@@ -232,3 +233,8 @@ Proceed to the next step only after the preceding command succeeds. Sign in
 with the disposable account and verify any saved opportunities included in
 the backup. This Compose setup is for local validation. Public deployment
 requires the HTTPS and reverse-proxy controls described above.
+
+## Production releases
+
+See the [production deployment runbook](deploy/production.md) for GHCR
+releases and manual deployment behind Traefik.

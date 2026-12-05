@@ -1,0 +1,20 @@
+http:
+  middlewares:
+    atlas-invited-reviewers:
+      chain:
+        middlewares:
+          - atlas-reviewer-rate
+          - atlas-reviewer-basic-auth
+    atlas-reviewer-rate:
+      rateLimit:
+        average: 8
+        period: 1s
+        burst: 40
+        sourceCriterion:
+          ipStrategy:
+            ipv6Subnet: 64
+    atlas-reviewer-basic-auth:
+      basicAuth:
+        realm: "ATLAS invited reviewers"
+        usersFile: /etc/traefik/atlas-reviewers/users.htpasswd
+        removeHeader: true
