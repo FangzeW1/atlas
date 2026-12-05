@@ -1,0 +1,20 @@
+name: atlas-production-test
+
+services:
+  app:
+    build: .
+    image: atlas-phase7b1:local
+    init: true
+    environment:
+      BETTER_AUTH_URL: http://localhost:${ATLAS_TEST_PORT:-3000}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Set a disposable auth secret for this Compose project}
+      DATABASE_PATH: /data/atlas.sqlite
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_MODEL: ${GROQ_MODEL:-}
+    ports:
+      - "127.0.0.1:${ATLAS_TEST_PORT:-3000}:3000"
+    volumes:
+      - atlas-data:/data
+
+volumes:
+  atlas-data:

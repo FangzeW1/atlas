@@ -146,3 +146,89 @@ The app serializes sign-in and sign-out across tabs where Web Locks is
 available. The server rejects sign-in requests that already carry a live
 session. Simultaneous cookie-free requests without the browser lock are
 indistinguishable from sign-ins on separate devices.
+
+## Local production container
+
+Run these commands in Bash from the repository root with a working Docker
+CLI and Compose plugin. In WSL, use Docker Desktop's WSL integration.
+Choose a dedicated Compose project name, a free loopback port, and a
+disposable secret. Use the same `localhost` URL in your browser so it matches
+the configured auth origin.
+
+```bash
+export COMPOSE_PROJECT_NAME=atlas-phase7b1
+export COMPOSE_DISABLE_ENV_FILE=1
+export ATLAS_TEST_PORT=3000
+export BETTER_AUTH_SECRET="$(openssl rand -hex 32)"
+unset GROQ_API_KEY GROQ_MODEL
+
+docker compose build app &&
+docker compose run --rm --no-deps app npm run db:migrate &&
+docker compose up -d --no-build app
+curl --fail --silent --show-error "http://localhost:$ATLAS_TEST_PORT/api/auth/get-session"
+```
+
+The session probe should return `null` when signed out. Keep the same secret
+for the life of this test deployment and its restores. Compose injects the
+settings into the running container. If testing analysis, supply disposable
+`GROQ_API_KEY` and `GROQ_MODEL` at runtime. The build needs neither application
+credentials nor a database.
+
+The image runs `next start` on Node.js 22 as the `node` user. SQLite uses
+`/data/atlas.sqlite` in a private volume. For a new release, back up the old
+database, stop the app, build the release image, run the one-off migration,
+then start the app. The migration is safe to rerun. To check persistence,
+register a disposable account, run
+`docker compose up -d --no-build --force-recreate app`, and sign in again.
+`docker compose down` stops the project and retains the volume.
+
+### Back up SQLite
+
+With the app running, create an online SQLite backup and copy it into a private
+host directory. Keep the backup outside the build context and protect it as
+account data. Keep the deployment secret separately.
+
+```bash
+umask 077
+backup_dir="$(mktemp -d)"
+container_backup="$(docker compose exec -T app mktemp /tmp/atlas-backup.XXXXXX)"
+docker compose exec -T app node -e '
+  const Database = require("better-sqlite3");
+  const db = new Database(process.env.DATABASE_PATH, { readonly: true, fileMustExist: true });
+  db.backup(process.argv[1]).catch(error => {
+    console.error(error.message);
+    process.exitCode = 1;
+  }).finally(() => db.close());
+' "$container_backup" &&
+docker compose exec -T app cat "$container_backup" > "$backup_dir/atlas.sqlite" &&
+docker compose exec -T app rm -- "$container_backup"
+```
+
+### Restore into a fresh volume
+
+Use the same app image and auth secret. Stop the source service to free
+the loopback port. Choose an unused Compose project name so the restore uses
+a separate volume. The import refuses to overwrite an existing database. If
+an import is interrupted, use a fresh restore project for the retry.
+
+```bash
+docker compose stop app
+export COMPOSE_PROJECT_NAME=atlas-phase7b1-restore
+docker compose run --rm --no-deps -T app sh -ec \
+  'umask 077; set -C; cat > "$DATABASE_PATH"' < "$backup_dir/atlas.sqlite"
+docker compose run --rm --no-deps app node -e '
+  const Database = require("better-sqlite3");
+  const db = new Database(process.env.DATABASE_PATH, { readonly: true, fileMustExist: true });
+  const result = db.pragma("integrity_check", { simple: true });
+  db.close();
+  if (result !== "ok") throw new Error(result);
+  console.log("SQLite integrity check passed");
+'
+docker compose run --rm --no-deps app npm run db:migrate &&
+docker compose up -d --no-build app
+```
+
+Proceed to the next step only after the preceding command succeeds. Sign in
+with the disposable account and verify any saved opportunities included in
+the backup. This Compose setup is for local validation. Public deployment
+requires the HTTPS and reverse-proxy controls described above.
