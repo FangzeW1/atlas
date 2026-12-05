@@ -1,5 +1,42 @@
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
+## Opportunity analysis
+
+The on-demand `POST /api/opportunities/analyze` endpoint analyzes one current
+Lever listing. It retrieves the listing from its registered employer board and
+does not accept job descriptions from the caller. The temporary profile is
+used for the request only and is not persisted by ATLAS. It is sent to Groq for
+analysis and is subject to Groq's data handling policies.
+
+Copy `.env.example` to `.env.local` and set `GROQ_API_KEY` and `GROQ_MODEL` to
+your Groq credentials and model. Restart the development server after changing
+environment variables.
+
+Example request:
+
+```bash
+curl -X POST http://localhost:3000/api/opportunities/analyze \
+  -H "Content-Type: application/json" \
+  -d '{
+    "sourceProvider": "lever",
+    "employer": "Duetti",
+    "sourceId": "replace-with-a-current-listing-id",
+    "profile": {
+      "careerInterests": "Data engineering and analytics",
+      "skills": ["SQL", "Python"],
+      "experience": "Built reporting pipelines",
+      "education": "BSc in Computer Science"
+    }
+  }'
+```
+
+The response keeps validated AI analysis separate from deterministic deadline
+evidence and application-page availability verification. Availability checks
+are made only for the requested listing. The temporary limiter allows up to
+two concurrent analyses and ten accepted analyses per minute per server
+process; it is not shared across multiple server instances. Run the tests with
+`npm test`.
+
 ## Getting Started
 
 First, run the development server:

@@ -20,6 +20,11 @@ const { verifyOpportunityAvailability } = require("./availability");
 const { detectApplicationDeadline } = require("./deadline");
 const { retrieveLeverOpportunities } = require("./lever");
 const { filterOpportunities } = require("./opportunities");
+const {
+  analyzeOpportunity,
+  parseAnalysisRequest,
+  validateOpportunityAnalysis,
+} = require("./opportunity-analysis");
 
 const employer = {
   name: "Duetti",
@@ -45,6 +50,65 @@ function createOpportunity(overrides = {}) {
     applicationUrl: "https://jobs.lever.co/duetti/posting-1/apply",
     ...overrides,
   };
+}
+
+function validAnalysis() {
+  return {
+    careerAlignmentExplanation: "SQL experience aligns with the role.",
+    matchingSkillsAndExperience: [
+      {
+        item: "SQL",
+        profileExcerpt: "SQL",
+        jobExcerpt: "SQL required",
+      },
+    ],
+    qualificationRequirements: [
+      { requirement: "SQL required", jobExcerpt: "SQL required" },
+    ],
+    potentialGaps: [
+      {
+        requirement: "AWS experience",
+        jobExcerpt: "Experience with AWS preferred",
+        profileExcerpt: null,
+        status: "not-mentioned",
+      },
+    ],
+    importantUncertainties: ["The profile does not mention AWS experience."],
+  };
+}
+
+function validProfile() {
+  return {
+    careerInterests: "Data analytics",
+    skills: ["SQL"],
+  };
+}
+
+function configureGroq(t) {
+  const previousKey = process.env.GROQ_API_KEY;
+  const previousModel = process.env.GROQ_MODEL;
+  process.env.GROQ_API_KEY = "test-key";
+  process.env.GROQ_MODEL = "test-model";
+  t.after(() => {
+    if (previousKey === undefined) {
+      delete process.env.GROQ_API_KEY;
+    } else {
+      process.env.GROQ_API_KEY = previousKey;
+    }
+    if (previousModel === undefined) {
+      delete process.env.GROQ_MODEL;
+    } else {
+      process.env.GROQ_MODEL = previousModel;
+    }
+  });
+}
+
+function captureErrors(t) {
+  const entries = [];
+  t.mock.method(console, "error", (...args) => {
+    entries.push(args);
+  });
+  return entries;
 }
 
 test("internship filtering recognizes titles misclassified as full-time", () => {
@@ -168,4 +232,418 @@ test("availability verification rejects untrusted application URLs without fetch
 
   assert.equal(result.status, "inconclusive");
   assert.equal(fetchMock.mock.callCount(), 0);
+});
+
+test("analysis request validation rejects invalid providers and overlong profile fields", () => {
+  assert.equal(
+    parseAnalysisRequest({
+      sourceProvider: "unknown",
+      employer: "Duetti",
+      sourceId: "posting-1",
+      profile: validProfile(),
+    }),
+    null,
+  );
+  assert.equal(
+    parseAnalysisRequest({
+      sourceProvider: "lever",
+      employer: "Duetti",
+      sourceId: "posting-1",
+      profile: { ...validProfile(), careerInterests: "x".repeat(1_001) },
+    }),
+    null,
+  );
+});
+
+test("analysis rejects missing Groq credentials without making a request", async (t) => {
+  const previousKey = process.env.GROQ_API_KEY;
+  const previousModel = process.env.GROQ_MODEL;
+  delete process.env.GROQ_API_KEY;
+  delete process.env.GROQ_MODEL;
+  t.after(() => {
+    if (previousKey !== undefined) process.env.GROQ_API_KEY = previousKey;
+    if (previousModel !== undefined) process.env.GROQ_MODEL = previousModel;
+  });
+  const fetchMock = t.mock.method(globalThis, "fetch");
+
+  const result = await analyzeOpportunity(
+    createOpportunity({ description: "SQL required" }),
+    validProfile(),
+  );
+
+  assert.deepEqual(result, {
+    ok: false,
+    reason: "missing-configuration",
+  });
+  assert.equal(fetchMock.mock.callCount(), 0);
+});
+
+test("analysis rejects malformed Groq JSON", async (t) => {
+  configureGroq(t);
+  const logs = captureErrors(t);
+  t.mock.method(globalThis, "fetch", async () =>
+    Response.json({
+      choices: [
+        {
+          message: { content: "not valid json" },
+          finish_reason: "length",
+        },
+      ],
+    }),
+  );
+
+  const result = await analyzeOpportunity(
+    createOpportunity({
+      description: "SQL required",
+    }),
+    validProfile(),
+  );
+  assert.deepEqual(result, { ok: false, reason: "invalid-model-output" });
+  assert.deepEqual(logs, [
+    [
+      "[opportunity-analysis] Invalid Groq model output",
+      { category: "invalid-analysis-json", finishReason: "length" },
+    ],
+  ]);
+});
+
+test("analysis rejects unsupported application status and compatibility scores", () => {
+  const withStatus = validAnalysis();
+  withStatus.careerAlignmentExplanation = "Applications are open.";
+  assert.equal(
+    validateOpportunityAnalysis(
+      withStatus,
+      "SQL required. Experience with AWS preferred",
+      validProfile(),
+    ),
+    null,
+  );
+
+  const withScore = validAnalysis();
+  withScore.careerAlignmentExplanation = "This is an 85% match.";
+  assert.equal(
+    validateOpportunityAnalysis(
+      withScore,
+      "SQL required. Experience with AWS preferred",
+      validProfile(),
+    ),
+    null,
+  );
+});
+
+test("analysis rejects evidence that is not in the original job description", async (t) => {
+  configureGroq(t);
+  const logs = captureErrors(t);
+  const unsupported = validAnalysis();
+  unsupported.matchingSkillsAndExperience[0].jobExcerpt = "Kubernetes expert";
+  t.mock.method(globalThis, "fetch", async () =>
+    Response.json({
+      choices: [
+        {
+          message: { content: JSON.stringify(unsupported) },
+          finish_reason: "stop",
+        },
+      ],
+    }),
+  );
+
+  const result = await analyzeOpportunity(
+    createOpportunity({
+      description: "SQL required. Experience with AWS preferred",
+    }),
+    validProfile(),
+  );
+  assert.deepEqual(result, { ok: false, reason: "invalid-model-output" });
+  assert.deepEqual(logs, [
+    [
+      "[opportunity-analysis] Invalid Groq model output",
+      {
+        category: "job-excerpt-not-found",
+        field: "matchingSkillsAndExperience.jobExcerpt",
+        finishReason: "stop",
+      },
+    ],
+  ]);
+});
+
+test("analysis logs fixed categories and fields for schema and evidence failures", async (t) => {
+  configureGroq(t);
+  const logs = captureErrors(t);
+  const opportunity = createOpportunity({
+    description: "SQL required. Experience with AWS preferred",
+  });
+  const profile = validProfile();
+  const cases = [
+    {
+      category: "invalid-top-level-schema",
+      change: (analysis) => {
+        analysis["private model key"] = "private model text";
+      },
+    },
+    {
+      category: "invalid-field",
+      field: "careerAlignmentExplanation",
+      change: (analysis) => {
+        delete analysis.careerAlignmentExplanation;
+      },
+    },
+    {
+      category: "invalid-matching-skill-structure",
+      field: "matchingSkillsAndExperience",
+      change: (analysis) => {
+        analysis.matchingSkillsAndExperience[0] = null;
+      },
+    },
+    {
+      category: "profile-excerpt-not-found",
+      field: "matchingSkillsAndExperience.profileExcerpt",
+      change: (analysis) => {
+        analysis.matchingSkillsAndExperience[0].profileExcerpt = "Data analytics\nSQL";
+      },
+    },
+    {
+      category: "invalid-qualification-structure",
+      field: "qualificationRequirements",
+      change: (analysis) => {
+        analysis.qualificationRequirements[0] = "private model text";
+      },
+    },
+    {
+      category: "invalid-gap-structure",
+      field: "potentialGaps",
+      change: (analysis) => {
+        analysis.potentialGaps[0] = [];
+      },
+    },
+    {
+      category: "invalid-gap-status",
+      field: "potentialGaps.status",
+      change: (analysis) => {
+        analysis.potentialGaps[0].status = "does-not-match";
+      },
+    },
+    {
+      category: "forbidden-claim",
+      field: "careerAlignmentExplanation",
+      change: (analysis) => {
+        analysis.careerAlignmentExplanation = "Applications are open.";
+      },
+    },
+    {
+      name: "unexpected model-generated supporting excerpts",
+      category: "invalid-top-level-schema",
+      change: (analysis) => {
+        analysis.supportingExcerpts = ["SQL required"];
+      },
+    },
+    {
+      category: "invalid-uncertainty-field",
+      field: "importantUncertainties",
+      change: (analysis) => {
+        analysis.importantUncertainties = ["x".repeat(601)];
+      },
+    },
+  ];
+
+  for (const { name, category, field, change } of cases) {
+    await t.test(name ?? category, async (subtest) => {
+      const analysis = validAnalysis();
+      change(analysis);
+      subtest.mock.method(globalThis, "fetch", async () =>
+        Response.json({
+          choices: [
+            {
+              message: { content: JSON.stringify(analysis) },
+              finish_reason: "stop",
+            },
+          ],
+        }),
+      );
+
+      assert.deepEqual(await analyzeOpportunity(opportunity, profile), {
+        ok: false,
+        reason: "invalid-model-output",
+      });
+      assert.deepEqual(logs.splice(0), [
+        [
+          "[opportunity-analysis] Invalid Groq model output",
+          {
+            category,
+            ...(field === undefined ? {} : { field }),
+            finishReason: "stop",
+          },
+        ],
+      ]);
+    });
+  }
+});
+
+test("analysis reports Groq API failures without exposing provider details", async (t) => {
+  configureGroq(t);
+  const logs = captureErrors(t);
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async () =>
+      Response.json(
+        {
+          error: {
+            code: "invalid_api_key",
+            type: "authentication_error",
+            message:
+              "Provider rejected test-key for private interest and Secret job text. Bearer abcsecret987",
+          },
+        },
+        { status: 500 },
+      ),
+  );
+
+  const result = await analyzeOpportunity(
+    createOpportunity({ description: "Secret job text" }),
+    { ...validProfile(), careerInterests: "private interest" },
+  );
+  assert.deepEqual(result, { ok: false, reason: "api-error" });
+  assert.deepEqual(logs, [
+    [
+      "[opportunity-analysis] Groq HTTP error",
+      { status: 500, code: "invalid_api_key", type: "authentication_error" },
+    ],
+  ]);
+});
+
+test("analysis logs allowlisted network exception categories", async (t) => {
+  configureGroq(t);
+  const logs = captureErrors(t);
+  t.mock.method(globalThis, "fetch", async () => {
+    throw new TypeError("fetch failed for private interest");
+  });
+
+  const result = await analyzeOpportunity(
+    createOpportunity({ description: "Secret job text" }),
+    { ...validProfile(), careerInterests: "private interest" },
+  );
+
+  assert.deepEqual(result, { ok: false, reason: "api-error" });
+  assert.deepEqual(logs, [
+    ["[opportunity-analysis] Groq network exception", { category: "TypeError" }],
+  ]);
+});
+
+test("analysis replaces unrecognized Groq diagnostic fields with unknown", async (t) => {
+  configureGroq(t);
+  const logs = captureErrors(t);
+  const profile = { ...validProfile(), careerInterests: "private interest" };
+  const opportunity = createOpportunity({ description: "Secret job text" });
+  const exception = new Error("Private exception message");
+  exception.name = profile.careerInterests;
+  const responses = [
+    Response.json(
+      {
+        error: {
+          code: "invalid_api_key plus test-key",
+          type: opportunity.description,
+          message: profile.careerInterests,
+        },
+      },
+      { status: 400 },
+    ),
+    Response.json({
+      choices: [
+        {
+          finish_reason: "stop plus private interest",
+          message: { content: "raw model output" },
+        },
+      ],
+    }),
+  ];
+  t.mock.method(globalThis, "fetch", async () => {
+    const response = responses.shift();
+    if (!response) throw exception;
+    return response;
+  });
+
+  assert.deepEqual(await analyzeOpportunity(opportunity, profile), {
+    ok: false,
+    reason: "api-error",
+  });
+  assert.deepEqual(await analyzeOpportunity(opportunity, profile), {
+    ok: false,
+    reason: "invalid-model-output",
+  });
+  assert.deepEqual(await analyzeOpportunity(opportunity, profile), {
+    ok: false,
+    reason: "api-error",
+  });
+  assert.deepEqual(logs, [
+    [
+      "[opportunity-analysis] Groq HTTP error",
+      { status: 400, code: "unknown", type: "unknown" },
+    ],
+    [
+      "[opportunity-analysis] Invalid Groq model output",
+      { category: "invalid-analysis-json", finishReason: "unknown" },
+    ],
+    ["[opportunity-analysis] Groq network exception", { category: "unknown" }],
+  ]);
+});
+
+test("analysis returns validated output with deduplicated supporting excerpts", async (t) => {
+  configureGroq(t);
+  const modelAnalysis = validAnalysis();
+  modelAnalysis.qualificationRequirements.push({
+    requirement: "Python",
+    jobExcerpt: "Python required",
+  });
+  let requestOptions;
+  t.mock.method(globalThis, "fetch", async (_url, options) => {
+    requestOptions = options;
+    return Response.json({
+      choices: [{ message: { content: JSON.stringify(modelAnalysis) } }],
+    });
+  });
+
+  const result = await analyzeOpportunity(
+    createOpportunity({
+      description: "SQL required. Python required. Experience with AWS preferred",
+    }),
+    validProfile(),
+  );
+
+  assert.deepEqual(result, {
+    ok: true,
+    analysis: {
+      ...modelAnalysis,
+      supportingExcerpts: [
+        "SQL required",
+        "Python required",
+        "Experience with AWS preferred",
+      ],
+    },
+  });
+  assert.equal(requestOptions.headers.Authorization, "Bearer test-key");
+  assert.equal(requestOptions.cache, "no-store");
+  const requestBody = JSON.parse(requestOptions.body);
+  assert.equal(requestBody.model, "test-model");
+  assert.equal(requestBody.max_tokens, 2_500);
+  assert.deepEqual(requestBody.response_format, { type: "json_object" });
+  const systemMessage = requestBody.messages[0];
+  assert.equal(systemMessage.role, "system");
+  assert.match(systemMessage.content, /explanations concise/i);
+  assert.match(systemMessage.content, /short verbatim excerpts/i);
+  assert.doesNotMatch(systemMessage.content, /supportingExcerpts/);
+  assert.match(systemMessage.content, /omit uncertain matches/i);
+  assert.match(systemMessage.content, /no more than three entries per array/i);
+});
+
+test("validation derives an empty supporting excerpt array when evidence is absent", () => {
+  const modelAnalysis = {
+    ...validAnalysis(),
+    matchingSkillsAndExperience: [],
+    qualificationRequirements: [],
+    potentialGaps: [],
+  };
+  assert.deepEqual(
+    validateOpportunityAnalysis(modelAnalysis, "SQL required", validProfile()),
+    { ...modelAnalysis, supportingExcerpts: [] },
+  );
 });
