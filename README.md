@@ -1,4 +1,62 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# ATLAS — Opportunity Discovery and Analysis
+
+ATLAS is a web application designed to help students and early-career
+professionals discover relevant career opportunities they might otherwise
+overlook, evaluate their availability, understand their relevance, and
+save them privately.
+
+**[Launch ATLAS](https://atlas.fwang-is373.lol/)**
+
+## Core workflow
+
+| Feature | Description |
+| --- | --- |
+| Discover | Browse and filter current listings from selected employers' Lever job boards. |
+| Verify | Check application-page availability and inspect supporting evidence. |
+| Analyze | Receive personalized, evidence-grounded AI analysis based on an optional career profile. |
+| Save | Create an account and privately save opportunities for later consideration. |
+
+ATLAS separates AI-generated analysis from independently checked availability
+and deadline evidence. It is intended to support career exploration rather
+than make employment decisions on behalf of the user.
+
+## Peer review guide
+
+Reviewers are encouraged to try the live application and explore the
+following workflows:
+
+1. Browse and filter available opportunities.
+2. Verify a listing and inspect its availability evidence.
+3. Enter a sample career profile and request an opportunity analysis.
+4. Register a test account, sign in, and save an opportunity.
+5. Revisit the saved list and test removing an opportunity.
+6. Explore the application on desktop and mobile.
+
+Please use fictional or non-sensitive information when testing.
+Email ownership verification and password recovery are not yet supported.
+
+Feedback is especially welcome regarding usability, accessibility,
+clarity of evidence, relevance of AI analysis, and unexpected behavior.
+
+Submit feedback through the
+[GitHub Issues page](https://github.com/FangzeW1/atlas/issues).
+
+## Technology and architecture
+
+| Component | Responsibility |
+| --- | --- |
+| Next.js and TypeScript | Web interface and server-side API endpoints |
+| Lever | Employer job-board data |
+| Groq | On-demand AI opportunity analysis |
+| Better Auth | Account authentication and session management |
+| SQLite | Persistent accounts, sessions, and private saved opportunities |
+| Docker and GHCR | Containerized application and release distribution |
+| GitHub Actions | Automated verification, security scanning, and image publishing |
+| DigitalOcean and Traefik | Production hosting, HTTPS, and reverse-proxy protections |
+
+The application runs as a single production instance. Application
+credentials remain server-side, and the database is stored on a private,
+persistent volume.
 
 ## Public access and limitations
 
@@ -54,42 +112,7 @@ two concurrent analyses and ten accepted analyses per minute per server
 process; it is not shared across multiple server instances. Run the tests with
 `npm test`.
 
-## Getting Started
-
-First, run the development server:
-
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
-
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
-
-## Local accounts
+## Local development and accounts
 
 Use Node.js 22 and run `npm ci`. Copy `.env.example` to `.env.local` if you
 don't already have one. Otherwise add the account settings from the example to
