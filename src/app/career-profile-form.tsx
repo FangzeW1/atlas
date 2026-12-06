@@ -40,6 +40,9 @@ export function CareerProfileForm({
         </label>
       </div>
       <p id="skill-limits" className="muted">Up to {limits.skillCount} skills, {limits.skillLength} characters per skill.</p>
+      <p className="profile-guidance">
+        Your career profile is used to personalize opportunity analysis. Select <strong>Analyze relevance</strong> on any listing below to see how it matches your interests and skills.
+      </p>
       <p id="profile-status" className="profile-status" role="status">{error}</p>
     </form>
   );

@@ -308,7 +308,7 @@ function OpportunityCard({ opportunity, analysis, analysisDisabled, onAnalyze, s
             Check application page
           </button>
         )}
-        <button className="secondary analyze-button" type="button"
+        <button className="primary analyze-button" type="button"
           aria-disabled={analysisDisabled} aria-describedby="profile-status analysis-availability"
           aria-label={`${analysis?.status === "error" ? "Retry analysis" : "Analyze relevance"} for ${opportunity.title} at ${opportunity.companyName}`}
           onClick={() => { if (!analysisDisabled) onAnalyze(); }}>

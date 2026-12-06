@@ -102,9 +102,10 @@ blockquote { border-inline-start: 2px solid var(--accent); padding-inline-start:
   margin-block: .75rem;
 }
 .profile textarea { resize: vertical; }
+.profile-guidance { margin-top: .65rem; }
 .profile-status:not(:empty), .analysis-status:not(:empty) { margin-top: .65rem; }
 .profile-status, .analysis-status { color: var(--muted); font-size: .92rem; }
-.analyze-button[aria-disabled="true"] { color: var(--muted); background: #f5f8f7; cursor: default; }
+.analyze-button[aria-disabled="true"] { border-color: var(--line); color: var(--muted); background: #f5f8f7; cursor: default; }
 .analysis-result { margin-top: 1rem; border-top: 1px solid var(--line); padding-top: 1rem; }
 .analysis-result h4 { font-size: 1rem; }
 .analysis-result h4:not(:first-child) { margin-top: 1rem; }
