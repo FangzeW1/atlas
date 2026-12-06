@@ -24,6 +24,7 @@ const { analysisRequestLimits, prepareCareerProfile, serializeAnalysisRequest } 
 const { parseAnalysisRequest } = require("./opportunity-analysis.ts");
 const { requestAnalysis } = require("./request-analysis.ts");
 const { AnalysisResult } = require("../app/analysis-result.tsx");
+const { CareerProfileForm } = require("../app/career-profile-form.tsx");
 
 const opportunity = { sourceProvider: "lever", companyName: "Duetti", sourceId: "listing-a" };
 const draft = { careerInterests: "  IT support  ", skills: " SQL, , Python  ,", experience: " Help desk ", education: " " };
@@ -64,6 +65,13 @@ test("profile input respects required, field, skill and encoded body limits", ()
   const { profile } = prepareCareerProfile({ ...draft, experience: "語".repeat(2_000), education: "語".repeat(1_500), careerInterests: "語".repeat(1_000) });
   assert.ok(profile);
   assert.equal(serializeAnalysisRequest(opportunity, profile), null);
+});
+
+test("career profile explains how to use the listing analysis after the fields", () => {
+  const markup = renderToStaticMarkup(createElement(CareerProfileForm, { draft, onChange() {} }));
+  const guidance = "Your career profile is used to personalize opportunity analysis. Select <strong>Analyze relevance</strong> on any listing below to see how it matches your interests and skills.";
+  assert.ok(markup.includes(guidance));
+  assert.ok(markup.indexOf(guidance) > markup.lastIndexOf("</textarea>"));
 });
 
 test("analysis rendering preserves excerpts and separates AI interpretation from independent evidence", () => {
