@@ -1,5 +1,22 @@
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
+## Public access and limitations
+
+[ATLAS](https://atlas.fwang-is373.lol/) is publicly available over HTTPS.
+Visitors can browse and filter opportunities and request availability checks
+without an account. Better Auth handles account registration, sign-in, and
+sessions. Saved opportunities are private to the signed-in account.
+
+- Discovery covers selected employers' Lever boards.
+- Application-page checks provide availability evidence. Confirm that the
+  employer is still hiring before relying on a listing.
+- Optional AI analysis can be inaccurate. Confirm role requirements and
+  eligibility with the employer.
+- Saved listings are snapshots and can become stale.
+- Email ownership verification and password recovery are unavailable.
+- Production runs one app instance on a shared host with limited resources.
+  In-process limits and SQLite storage apply to that single instance.
+
 ## Opportunity analysis
 
 The on-demand `POST /api/opportunities/analyze` endpoint analyzes one current
@@ -142,8 +159,8 @@ the header to review or remove it. Discovery still works while signed out.
 The saved list checks `/api/auth/get-session` before fetching private data.
 `/api/saved-opportunities` returns 403 with `sign_in_required` for a missing or
 expired session and 403 with `invalid_origin` for a write from a disallowed
-origin. In the restricted reviewer deployment, Traefik issues the HTTP Basic
-Auth challenge for missing or invalid reviewer credentials.
+origin. These denials come from ATLAS and carry no HTTP authentication
+challenge.
 
 ATLAS saves listing details from the registered employer board. A saved
 snapshot can remain visible after the employer removes the original posting,

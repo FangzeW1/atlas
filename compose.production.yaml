@@ -45,7 +45,6 @@ services:
       traefik.http.routers.atlas-production.tls.certresolver: ${TRAEFIK_CERT_RESOLVER:?Set the existing ACME resolver}
       traefik.http.routers.atlas-production.priority: "10"
       traefik.http.routers.atlas-production.service: atlas-production
-      traefik.http.routers.atlas-production.middlewares: atlas-invited-reviewers@file
 
       traefik.http.routers.atlas-production-credentials.rule: "Host(`${ATLAS_HOSTNAME:-atlas.fwang-is373.lol}`) && Method(`POST`) && (PathPrefix(`/api/auth/sign-in/email`) || PathPrefix(`/api/auth/sign-up/email`))"
       traefik.http.routers.atlas-production-credentials.entrypoints: ${TRAEFIK_HTTPS_ENTRYPOINT:?Set the existing HTTPS entrypoint}
@@ -53,7 +52,7 @@ services:
       traefik.http.routers.atlas-production-credentials.tls.certresolver: ${TRAEFIK_CERT_RESOLVER:?Set the existing ACME resolver}
       traefik.http.routers.atlas-production-credentials.priority: "100"
       traefik.http.routers.atlas-production-credentials.service: atlas-production
-      traefik.http.routers.atlas-production-credentials.middlewares: atlas-invited-reviewers@file,atlas-production-credential-rate,atlas-production-credential-body
+      traefik.http.routers.atlas-production-credentials.middlewares: atlas-production-credential-rate,atlas-production-credential-body
       traefik.http.middlewares.atlas-production-credential-rate.ratelimit.average: "4"
       traefik.http.middlewares.atlas-production-credential-rate.ratelimit.period: 1m
       traefik.http.middlewares.atlas-production-credential-rate.ratelimit.burst: "4"
@@ -66,7 +65,7 @@ services:
       traefik.http.routers.atlas-production-analysis.tls.certresolver: ${TRAEFIK_CERT_RESOLVER:?Set the existing ACME resolver}
       traefik.http.routers.atlas-production-analysis.priority: "100"
       traefik.http.routers.atlas-production-analysis.service: atlas-production
-      traefik.http.routers.atlas-production-analysis.middlewares: atlas-invited-reviewers@file,atlas-production-analysis-rate,atlas-production-analysis-body
+      traefik.http.routers.atlas-production-analysis.middlewares: atlas-production-analysis-rate,atlas-production-analysis-body
       traefik.http.middlewares.atlas-production-analysis-rate.ratelimit.average: "2"
       traefik.http.middlewares.atlas-production-analysis-rate.ratelimit.period: 1m
       traefik.http.middlewares.atlas-production-analysis-rate.ratelimit.burst: "2"

@@ -2,7 +2,9 @@
 
 This runbook assumes an Ubuntu Linux/amd64 host with Docker Engine 29.9.1,
 Compose 5.6.0, and an existing Traefik 3.6.25 instance. Use the production
-Compose file for one invited-reviewer ATLAS instance on the shared host.
+Compose file for one public ATLAS instance on the shared host.
+Discovery is public over HTTPS. Better Auth handles account registration and
+sign-in, and a valid account session is required to access private saves.
 
 ## Release and registry access
 
@@ -39,10 +41,10 @@ owned by the existing deployment.
 - Have the proxy operator create a dedicated external bridge, default
   `atlas-review-proxy`, and attach the existing Traefik instance to it in
   its persistent deployment configuration. Keep Traefik on its existing
-  networks for other apps. Only ATLAS and Traefik may join the pilot bridge.
+  networks for other apps. Only ATLAS and Traefik may join the ATLAS bridge.
   Keep ATLAS off `is373-practical-test_default` and other shared networks.
   The backend publishes no host port. Verify network membership and Docker
-  provider discovery before issuing invitations.
+  provider discovery when validating a release.
 - Set `TRAEFIK_HTTP_ENTRYPOINT` and `TRAEFIK_HTTPS_ENTRYPOINT` to the existing
   HTTP and HTTPS entrypoint names and `TRAEFIK_CERT_RESOLVER` to the existing
   ACME resolver name. Verify its challenge prerequisites, certificate
@@ -53,7 +55,7 @@ owned by the existing deployment.
   Confirm the proposed hostname `atlas.fwang-is373.lol` has no conflicting
   router and the certificate covers it. Inspect the effective Traefik routes
   for any additional HTTP or TCP router pointing to ATLAS by hostname, IP,
-  or service, and remove any such route before opening the pilot.
+  or service, and remove any such route before serving traffic.
 - The rate limiter keys on the connection's remote address and aggregates
   IPv6 by /64. Keep `forwardedHeaders.insecure` and `proxyProtocol.insecure`
   disabled. If an upstream proxy obscures the client IP, require a verified
@@ -86,68 +88,34 @@ References for [Traefik 3.6 entrypoints](https://doc.traefik.io/traefik/v3.6/ref
 [rate limiting](https://doc.traefik.io/traefik/v3.6/reference/routing-configuration/http/middlewares/ratelimit/),
 and [body limits](https://doc.traefik.io/traefik/v3.6/reference/routing-configuration/http/middlewares/buffering/).
 
-## Reviewer access and revocation
+## Historical reviewer pilot
 
-- The existing Traefik instance must enable the file provider and load
-  [the reviewer middleware](traefik-reviewer-auth.yaml) from its watched
-  dynamic configuration directory. Bind the parent directory read-only.
-  Mount a separate, protected host directory read-only at
-  `/etc/traefik/atlas-reviewers` inside Traefik. Keep `users.htpasswd` there
-  and outside the dynamic configuration directory. Use mode `0600` with
-  an owner matching the Traefik process, or `0640` with a dedicated reader
-  group. The Compose labels carry only the middleware name. A missing
-  middleware or unreadable users file leaves the HTTPS routers unusable.
-- Issue a unique username and a strong, randomly generated password to each
-  invited reviewer. With a protected umask, create the users file once with
-  `htpasswd -cB -C 10 /secure/host/path/users.htpasswd reviewer-name`. To add
-  reviewers, use `htpasswd -B -C 10` without `-c`. Enter passwords at the
-  interactive prompt and share each privately. Send reviewers the HTTPS URL
-  along with instructions to sign in to ATLAS separately. Keep the
-  Authorization header out of proxy access logs and tracing. The middleware
-  removes it before forwarding. A per-client limit on each HTTPS router
-  allows 8 requests per second with a burst of 40 before password checking,
-  using the connection address and a /64 IPv6 bucket. The existing
-  credential and analysis limits still apply after authentication. Avoid
-  shared caches for this entire host.
-- To revoke one reviewer, remove that entry with `htpasswd -D`. Change the
-  middleware realm in the watched dynamic file to trigger a configuration
-  reload, then verify the revoked credential gets 401 and another reviewer
-  still gets through. A users-file edit alone should not be relied on for
-  reload. If revocation cannot be verified promptly, stop ATLAS until the
-  proxy operator applies and verifies the new configuration. To end review,
-  stop the app, revoke all reviewer credentials, and verify every route is
-  closed. Retain the external SQLite volume and protected backups according
-  to the agreed retention period.
+The invited-reviewer pilot used Traefik Basic Auth in front of the entire app,
+with bcrypt reviewer credentials stored separately from ATLAS accounts.
+The [legacy middleware file](traefik-reviewer-auth.yaml) is retained as a
+record of that setup. The public Compose routers no longer reference
+`atlas-invited-reviewers@file`.
 
-See [Traefik 3.6 BasicAuth](https://doc.traefik.io/traefik/v3.6/reference/routing-configuration/http/middlewares/basicauth/)
-and [file provider configuration](https://doc.traefik.io/traefik/v3.6/reference/install-configuration/providers/others/file/).
+The file is a candidate for retirement once the proxy operator confirms that
+no active router, middleware chain, or rollback configuration on the shared
+Traefik instance depends on it or its credentials file. Keep both files
+pending that confirmation. The dedicated `atlas-review-proxy` network still
+carries public ATLAS traffic and keeps its existing name.
 
-## Pilot approval and residual risk
+## Image scan evidence
 
-The latest scan found 16 HIGH and one CRITICAL Debian package findings.
-MiniZip (CVE-2023-45853), systemd-homed (CVE-2026-16742), and Perl
-Archive::Tar (CVE-2026-9538) were absent from the tested image.
-CVE-2026-53613 requires a user-authorized mount and an attacker-writable
-target ancestor. Verify the empty container fstab and absence of mount
-privileges. The installed gzip and infocmp binaries remain affected
-(CVE-2026-41992 and CVE-2025-69720). Keep untrusted archives and terminfo out of
-maintenance. For CVE-2026-54369, avoid privileged ACL or file maintenance on
-app-writable paths. Run ATLAS and its maintenance service as the image's
-non-root user with no-new-privileges. Verify these controls at deployment.
+The earlier Debian-based pilot assessment recorded 16 HIGH and one CRITICAL
+package findings. That assessment covered the Debian pilot image. The pilot
+kept the public release gate in place and required explicit operator approval
+for any transfer of a blocked image.
 
-Approve named reviewers, the end date, and the residual risks for a specific
-image and scan. Use disposable accounts and sample data. Keep the existing
-workflow and its Trivy findings visible. The public release gate still
-blocks this image.
-
-If a pilot artifact is needed while the gate blocks GHCR, the smallest
-separate path is an operator-approved transfer of the exact smoke-tested
-image archive with its checksum, image ID, source commit, and full Trivy
-report. An authorized operator would verify and load it on the target host.
-This requires explicit release and host-operator approval covering the image,
-reviewer controls, residual risks, and expiry. No pilot publisher or transfer
-automation is provided. The registry commands below assume a normal release
-that passed the existing gate.
+[PR #10](https://github.com/FangzeW1/atlas/pull/10) switched the runtime image
+to Node.js 22 Alpine and reports zero findings in its local Trivy HIGH/CRITICAL
+and secret scan. The [main-branch release run for commit `58e53e5`](https://github.com/FangzeW1/atlas/actions/runs/47583351288)
+also passed the configured Trivy scan and published the tested image to GHCR.
+That result applies to the image tested by that run and its scan scope. Record
+the deployed digest and match it to the corresponding scan before attributing
+a result to production. Keep the release gate in place for future images.
 
 ## Prepare and deploy manually
 
@@ -254,15 +222,16 @@ fresh volume.
 - Confirm HTTP redirects to the canonical HTTPS URL and TLS validates with
   normal certificate checks. Confirm Docker published no ATLAS port and
   Traefik logs show the expected router, service, and client address.
-- Without reviewer credentials, verify 401 for the homepage, static assets,
-  ATLAS auth and saved APIs, and both protected POST router classes. Verify
-  invalid credentials fail, alternate hosts cannot reach ATLAS, and a
-  container on the other apps' network cannot reach the backend directly.
-  Verify reviewer credentials never reach backend requests or proxy logs.
-- With valid reviewer credentials and disposable ATLAS accounts, verify
-  signup, sign-in, sign-out, and saved
-  opportunities. Check Secure, HttpOnly, and SameSite cookies and private
-  no-store session and saved responses. Submit a wrong Origin and expect 403.
+- In a clean browser session, verify the homepage, static assets, and
+  discovery load over HTTPS without reviewer credentials or an ATLAS account.
+  Verify `GET /api/auth/get-session` returns 200 with `null`, and
+  `GET /api/saved-opportunities` returns 403 with `sign_in_required` and no
+  HTTP authentication challenge. Confirm alternate hosts cannot reach ATLAS
+  and containers on other apps' networks cannot reach the backend directly.
+- With disposable ATLAS accounts during release validation, verify signup,
+  sign-in, sign-out, and per-account isolation for saved opportunities. Check
+  Secure, HttpOnly, and SameSite cookies and private no-store session and
+  saved responses. Submit a write with a disallowed Origin and expect 403.
 - During a controlled validation window, check 413 on oversized credential
   and analysis POSTs and 429 after exceeding each edge bucket. Vary
   caller-supplied `X-Forwarded-For` from the same connection and verify the
@@ -270,8 +239,8 @@ fresh volume.
   separate bucket. If Groq is configured, exercise a legitimate analysis
   and check discovery and normal page navigation.
 - Record baseline memory, swap activity, and latency for existing services.
-  Repeat under reviewer page loads, overlapping discovery, two credential requests, and two
-  analyses where enabled. Check `docker stats --no-stream`, `free -m`,
+  Repeat under public page loads, overlapping discovery, two credential
+  requests, and two analyses where enabled. Check `docker stats --no-stream`, `free -m`,
   `vmstat 1`, container restarts, OOM events, disk space, and latency for ATLAS
   and neighboring services. The starting limits are 320 MiB RAM, 448 MiB
   combined RAM/swap, 0.75 CPU, and 128 processes. These are caps, not
@@ -279,3 +248,11 @@ fresh volume.
   500 MiB idle headroom and watch for sustained swap I/O, throttling, or
   regressions in the other apps. If acceptable headroom cannot be shown,
   use a larger host before opening traffic.
+
+## Current limitations
+
+Discovery covers selected Lever employer boards. Application-page checks
+provide evidence, and the employer is the source for current hiring status.
+AI analysis can be inaccurate, and saved snapshots can become stale. ATLAS
+has no email ownership verification or password recovery. Production runs a
+single instance with local SQLite and limited CPU and memory on a shared host.
