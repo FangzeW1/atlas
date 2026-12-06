@@ -7,6 +7,8 @@ save them privately.
 
 **[Launch ATLAS](https://atlas.fwang-is373.lol/)**
 
+**[Read the ATLAS portfolio case study](CASE-STUDY.md)**
+
 ## Core workflow
 
 | Feature | Description |
