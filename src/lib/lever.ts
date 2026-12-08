@@ -67,7 +67,7 @@ function normalizePosting(
     listingCreatedAt: toIsoTimestamp(posting.createdAt),
     description: optionalString(posting.descriptionPlain),
     deadlineEvidence: detectApplicationDeadline(
-      optionalString(posting.descriptionPlain),
+      [optionalString(posting.descriptionPlain), optionalString(posting.additionalPlain), optionalString(posting.openingPlain)].filter(Boolean).join("\n"),
     ),
     sourceUrl: optionalString(posting.hostedUrl),
     applicationUrl: optionalString(posting.applyUrl),
