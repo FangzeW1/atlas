@@ -22,6 +22,10 @@ export function ApplicationDeadline({ evidence }: { evidence: DeadlineEvidence }
   return <><p>{evidence.status === "rolling" ? "Rolling applications" : date ? (date < new Date().toISOString().slice(0, 10) ? "Past deadline · " : "Published deadline · ") + date : "Published deadline · Date not normalized"}</p><blockquote>{evidence.supportingText}</blockquote></>;
 }
 
+function displayLabel(value: string): string {
+  return value.charAt(0).toUpperCase() + value.slice(1);
+}
+
 function Excerpt({ label, text }: { label: string; text: string }) {
   return (
     <div className="analysis-excerpt">
@@ -57,7 +61,7 @@ export function AnalysisResult({ result }: { result: OpportunityAnalysisResponse
         <div className="assessment-list">
           {analysis.qualificationAssessments.map(({ requirement, classification, status, explanation, jobExcerpt, profileExcerpt }) => (
             <div className="assessment-item" key={jobExcerpt}>
-              <strong>{requirement}</strong>
+              <strong>{displayLabel(requirement)}</strong>
               <span className={status === "supported" ? "assessment-status supported" : "assessment-status"}>
                 {classificationLabels[classification]} · {statusLabels[status]}
               </span>
@@ -76,7 +80,7 @@ export function AnalysisResult({ result }: { result: OpportunityAnalysisResponse
         <div className="assessment-list">
           {analysis.otherDemonstratedStrengths.map((match, index) => (
             <div className="assessment-item" key={index}>
-              <strong>{match.item}</strong>
+              <strong>{displayLabel(match.item)}</strong>
               <details className="assessment-evidence">
                 <summary>View evidence</summary>
                 <Excerpt label="Profile excerpt" text={match.profileExcerpt} />
