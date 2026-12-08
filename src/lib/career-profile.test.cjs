@@ -76,10 +76,10 @@ test("career profile explains how to use the listing analysis after the fields",
 
 test("analysis rendering preserves excerpts and separates AI interpretation from independent evidence", () => {
   const markup = renderToStaticMarkup(createElement(AnalysisResult, { result: report }));
-  assert.match(markup, /AI interpretation.*Career alignment.*Matching skills and experience.*Qualification requirements.*Potential gaps.*Uncertainties.*Supporting excerpts.*Independent evidence/s);
+  assert.match(markup, /Opportunity analysis.*Career alignment.*Qualification assessment.*Other demonstrated strengths.*Points to clarify.*Independent application evidence/s);
   assert.match(markup, /<blockquote>Use  SQL\nwith production data\.<\/blockquote>/);
-  assert.match(markup, /Not mentioned in the submitted profile/);
-  assert.match(markup, /Independent evidence.*Apply by December 20, 2026\..*HTTP .*200.*Hiring status is unknown/s);
+  assert.match(markup, /Not established by your profile/);
+  assert.match(markup, /Independent application evidence.*Apply by December 20, 2026\..*HTTP .*200.*Page checks confirm reachability/s);
 });
 
 test("analysis client rejects results for another listing and honors rate-limit retry timing", async (context) => {
