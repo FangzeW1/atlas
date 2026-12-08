@@ -130,3 +130,33 @@ test("analysis client rejects incomplete, legacy, and contradictory result struc
     });
   }
 });
+
+test("qualification cards distinguish supported, partial, unknown and potential mismatch", () => {
+  const statuses = ["supported", "partial", "unknown", "potential-mismatch"];
+  const classifications = ["required", "preferred", "unspecified", "required"];
+  const example = {
+    ...report,
+    analysis: {
+      ...report.analysis,
+      qualificationAssessments: statuses.map((status, index) => ({
+        requirement: `Qualification ${index + 1}`,
+        classification: classifications[index],
+        status,
+        jobExcerpt: `Listing evidence ${index + 1}`,
+        profileExcerpt: status === "unknown" ? null : `Profile evidence ${index + 1}`,
+        explanation: `Explanation ${index + 1}`,
+      })),
+    },
+  };
+  const markup = renderToStaticMarkup(createElement(AnalysisResult, { result: example }));
+  assert.match(markup, /Required · Supported match/);
+  assert.match(markup, /Preferred · Partially supported/);
+  assert.match(markup, /Requirement not classified · Not established by your profile/);
+  assert.match(markup, /Required · Potential mismatch/);
+  assert.doesNotMatch(markup, /Conflicting assessment/);
+  for (let index = 1; index <= 4; index++) {
+    assert.match(markup, new RegExp(`Listing evidence ${index}`));
+    assert.match(markup, new RegExp(`Explanation ${index}`));
+  }
+  assert.doesNotMatch(markup, /Profile evidence 3/);
+});
