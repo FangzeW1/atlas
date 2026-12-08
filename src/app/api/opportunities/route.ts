@@ -1,3 +1,4 @@
+import { compareDeadlines } from "../../../lib/deadline";
 import { EMPLOYERS } from "../../../lib/companies";
 import { retrieveDiscoveryBoard } from "../../../lib/discovery-boards";
 import { filterOpportunities } from "../../../lib/opportunities";
@@ -73,6 +74,9 @@ export async function GET(request: Request) {
       });
     }
   }
+
+  const today = new Date().toISOString().slice(0, 10);
+  opportunities.sort((a, b) => compareDeadlines(a.deadlineEvidence, b.deadlineEvidence, today));
 
   return Response.json({
     retrievedAt: new Date().toISOString(),
