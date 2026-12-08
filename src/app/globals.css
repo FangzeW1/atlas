@@ -198,3 +198,13 @@ body { background: #f4f7f8; }
   .discovery-workspace .card-heading { flex-wrap: wrap; }
   .card-tools { justify-content: flex-start; }
 }
+
+/* Compact controls and account navigation. */
+.account-nav > a { display: inline-flex; align-items: center; gap: .4rem; padding: .45rem .65rem; border-radius: .4rem; text-decoration: none; font-size: .9rem; font-weight: 600; }
+.account-nav > a:hover { background: var(--wash); }
+.account-nav .account-link span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.discovery-sidebar .filter-grid { gap: .55rem; margin-block: .65rem .85rem; }
+.discovery-sidebar label { gap: .25rem; }
+.discovery-sidebar input, .discovery-sidebar select { min-height: 2.5rem; padding-block: .4rem; }
+.discovery-sidebar .actions button { display: inline-flex; align-items: center; justify-content: center; gap: .35rem; flex: 1 1 auto; font-size: .85rem; }
+.discovery-sidebar .profile .muted, .discovery-sidebar .profile-guidance { font-size: .85rem; }
