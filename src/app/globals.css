@@ -240,3 +240,39 @@ body { background: #f4f7f8; }
 .pagination-buttons button { min-width: 2.75rem; min-height: 2.75rem; padding: .4rem .65rem; }
 .pagination-buttons button:disabled { opacity: .55; cursor: not-allowed; }
 #results-title { scroll-margin-top: 1rem; }
+
+/* Opportunity assessment */
+.analysis-result .analysis-alignment {
+  padding: 1rem;
+  background: #f0f7f6;
+  border: 1px solid #d5e5e2;
+  border-radius: .65rem;
+  margin-block: 1rem;
+}
+.analysis-result .analysis-alignment h5 { margin-top: 0; }
+.analysis-result .assessment-list { display: grid; gap: .65rem; }
+.analysis-result .assessment-item {
+  display: grid;
+  gap: .35rem;
+  padding: .8rem 1rem;
+  border: 1px solid #d5dfe1;
+  border-radius: .6rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.analysis-result .assessment-status { font-size: .875rem; color: #52636c; }
+.analysis-result .assessment-status.supported { color: #12645c; font-weight: 600; }
+.analysis-result .assessment-evidence summary {
+  cursor: pointer;
+  color: #12645c;
+  font-size: .875rem;
+  width: fit-content;
+  padding-block: .25rem;
+}
+.analysis-result .assessment-evidence summary:focus-visible {
+  outline: 2px solid #12645c;
+  outline-offset: 3px;
+}
+@media (max-width: 40rem) {
+  .analysis-result .assessment-item, .analysis-result .analysis-alignment { padding: .75rem; }
+}
