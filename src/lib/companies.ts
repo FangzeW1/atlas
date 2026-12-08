@@ -12,4 +12,7 @@ export const EMPLOYERS = [
   { name: "CertiK", provider: "lever", boardId: "certik" },
   { name: "Drivetrain", provider: "lever", boardId: "drivetrain" },
   { name: "ShopBack", provider: "lever", boardId: "shopback-2" },
+  { name: "CoreWeave", provider: "greenhouse", boardId: "coreweave" },
+  { name: "Grafana Labs", provider: "greenhouse", boardId: "grafanalabs" },
+  { name: "Chainguard", provider: "greenhouse", boardId: "chainguard" },
 ] as const satisfies readonly Employer[];
