@@ -2,6 +2,7 @@ import { analysisRequestLimits } from "./career-profile";
 import type {
   Opportunity,
   OpportunityAnalysis,
+  OpportunityProvider,
   TemporaryCareerProfile,
 } from "./types";
 
@@ -10,7 +11,7 @@ const GROQ_TIMEOUT_MS = 30_000;
 const MAX_OUTPUT_TOKENS = 2_500;
 
 export type AnalysisRequest = {
-  sourceProvider: "lever";
+  sourceProvider: OpportunityProvider;
   employer: string;
   sourceId: string;
   profile: TemporaryCareerProfile;
@@ -63,7 +64,7 @@ export function parseAnalysisRequest(value: unknown): AnalysisRequest | null {
   const rawSkills = value.profile.skills;
 
   if (
-    sourceProvider !== "lever" ||
+    (sourceProvider !== "lever" && sourceProvider !== "greenhouse") ||
     !employer ||
     !sourceId ||
     !careerInterests ||
