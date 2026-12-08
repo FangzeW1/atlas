@@ -12,6 +12,21 @@ const retrievers: Record<OpportunityProvider, ProviderRetriever> = {
   lever: retrieveLeverOpportunities,
 };
 
+const MAX_CONCURRENT_RETRIEVALS = 5;
+let active = 0;
+const waiting: Array<() => void> = [];
+
 export async function retrieveProviderOpportunities(employer: Employer): Promise<BoardResult> {
-  return retrievers[employer.provider](employer);
+  if (active >= MAX_CONCURRENT_RETRIEVALS) {
+    await new Promise<void>(resolve => waiting.push(resolve));
+  } else {
+    active++;
+  }
+  try {
+    return await retrievers[employer.provider](employer);
+  } finally {
+    const next = waiting.shift();
+    if (next) next();
+    else active--;
+  }
 }
