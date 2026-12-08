@@ -144,6 +144,8 @@ export function Discovery() {
 
   return (
     <>
+      <div className="discovery-workspace">
+      <aside className="discovery-sidebar" aria-label="Discovery controls">
       <form className="panel filters" aria-labelledby="filter-title" onSubmit={submit}
         onReset={() => searchFor("")}>
         <h2 id="filter-title">Filter opportunities</h2>
@@ -171,11 +173,12 @@ export function Discovery() {
       </form>
 
       <CareerProfileForm draft={draft} onChange={setDraft} error={prepared.error} />
-      <p id="analysis-availability" className="analysis-status" role="status">
+      </aside>
+      <section className="results" aria-labelledby="results-title">
+        <p id="analysis-availability" className="analysis-status" role="status">
         {retryAt !== null && "Wait before retrying analysis. The buttons will become available automatically."}
       </p>
 
-      <section className="results" aria-labelledby="results-title">
         <h2 id="results-title">Opportunities</h2>
         <p className="results-status" role="status">{status}</p>
         {failed.length > 0 && (
@@ -227,6 +230,7 @@ export function Discovery() {
           </ul>
         )}
       </section>
+      </div>
     </>
   );
 }
