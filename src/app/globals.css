@@ -136,3 +136,18 @@ blockquote { border-inline-start: 2px solid var(--accent); padding-inline-start:
 .saved-page { padding-bottom: 3rem; }
 .saved-page .card-heading h2 { font-size: clamp(1.2rem, 3vw, 1.55rem); }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Discovery workspace: keep secondary pages at their existing widths. */
+.discovery-shell { width: min(100% - 2rem, 87.5rem); }
+.discovery-workspace { display: grid; grid-template-columns: minmax(17rem, 19rem) minmax(0, 1fr); gap: clamp(1rem, 2vw, 2rem); align-items: start; padding-bottom: 3rem; }
+.discovery-sidebar, .discovery-workspace > .results { min-width: 0; }
+.discovery-sidebar .filter-grid, .discovery-sidebar .profile-grid { grid-template-columns: minmax(0, 1fr); }
+.discovery-sidebar .filters, .discovery-sidebar .profile { padding: 1rem; }
+.discovery-workspace > .results { padding-block: 0; }
+@media (max-width: 56rem) {
+  .discovery-workspace { grid-template-columns: minmax(0, 1fr); }
+  .discovery-sidebar .filter-grid, .discovery-sidebar .profile-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 32rem) {
+  .discovery-sidebar .filter-grid, .discovery-sidebar .profile-grid { grid-template-columns: minmax(0, 1fr); }
+}
