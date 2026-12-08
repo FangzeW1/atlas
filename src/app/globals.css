@@ -276,3 +276,8 @@ body { background: #f4f7f8; }
 @media (max-width: 40rem) {
   .analysis-result .assessment-item, .analysis-result .analysis-alignment { padding: .75rem; }
 }
+
+.results-heading .pagination-top { margin: 0; justify-items: end; gap: 0; }
+@media (max-width: 40rem) {
+  .results-heading .pagination-top { width: 100%; justify-items: center; }
+}
