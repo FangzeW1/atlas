@@ -17,7 +17,7 @@ require.extensions[".ts"] = (module, filename) => {
 };
 
 const { verifyOpportunityAvailability } = require("./availability");
-const { detectApplicationDeadline } = require("./deadline");
+const { detectApplicationDeadline, deadlineDate, compareDeadlines } = require("./deadline");
 const { retrieveLeverOpportunities } = require("./lever");
 const { filterOpportunities } = require("./opportunities");
 const {
@@ -696,12 +696,15 @@ test("discovery shares successful boards across filters and retries a failed boa
   const clock = context.mock.method(Date, "now", () => 1_000);
   const duetti = "https://api.lever.co/v0/postings/duetti?mode=json";
   const syntax = "https://api.lever.co/v0/postings/syntax?mode=json";
+  const { EMPLOYERS } = require("./companies");
+  const boards = EMPLOYERS.map(e => `https://api.lever.co/v0/postings/${encodeURIComponent(e.boardId)}?mode=json`);
   const calls = [];
   const firstDuetti = Promise.withResolvers();
   let duettiAttempts = 0;
   context.mock.method(globalThis, "fetch", async (url) => {
     calls.push(url);
     if (url === duetti && ++duettiAttempts === 1) return firstDuetti.promise;
+    if (url !== duetti && url !== syntax) return Response.json([]);
     const posting = url === syntax
       ? { id: "support", text: "IT Support", workplaceType: "on-site" }
       : { id: "intern", text: "Security Intern", workplaceType: "hybrid" };
@@ -720,28 +723,44 @@ test("discovery shares successful boards across filters and retries a failed boa
   const initialCalls = [...calls];
   firstDuetti.reject(new DOMException("Timed out", "TimeoutError"));
   const [partial, filteredPartial] = await Promise.all([initial, overlapping]);
-  assert.deepEqual(initialCalls, [duetti, syntax]);
-  assert.deepEqual(partial.employers.map(({ status }) => status), ["failed", "success"]);
+  assert.deepEqual(initialCalls, boards);
+  assert.deepEqual(partial.employers.map(({ status }) => status), boards.map(url => url === duetti ? "failed" : "success"));
   assert.match(partial.employers[0].error, /timed out/);
   assert.deepEqual(partial.opportunities.map(({ sourceId }) => sourceId), ["support"]);
   assert.equal(filteredPartial.totalCount, 0);
 
   clock.mock.mockImplementation(() => 2_000);
   const retry = await search("?careerKeyword=security");
-  assert.deepEqual(calls, [duetti, syntax, duetti]);
-  assert.deepEqual(retry.employers.map(({ status }) => status), ["success", "success"]);
+  assert.deepEqual(calls, [...boards, duetti]);
+  assert.deepEqual(retry.employers.map(({ status }) => status), boards.map(() => "success"));
   assert.deepEqual(retry.opportunities.map(({ sourceId }) => sourceId), ["intern"]);
 
   clock.mock.mockImplementation(() => 300_999);
   const cached = await search("?workplaceType=on-site");
-  assert.equal(calls.length, 3);
+  assert.equal(calls.length, boards.length + 1);
   assert.deepEqual(cached.opportunities.map(({ sourceId }) => sourceId), ["support"]);
 
   clock.mock.mockImplementation(() => 301_000);
   await search();
-  assert.deepEqual(calls, [duetti, syntax, duetti, syntax]);
+  assert.deepEqual(calls, [...boards, duetti, ...boards.filter(url => url !== duetti)]);
 
   // Direct retrieval still bypasses the discovery cache.
   await retrieveLeverOpportunities(employer);
-  assert.deepEqual(calls, [duetti, syntax, duetti, syntax, duetti]);
+  assert.deepEqual(calls, [...boards, duetti, ...boards.filter(url => url !== duetti), duetti]);
+});
+
+test("rolling deadlines are detected in Lever supplemental text", async (t) => {
+  const policy = "CertiK accepts applications for this position on an ongoing basis.";
+  t.mock.method(globalThis, "fetch", async () => Response.json([{ id: "rolling", text: "Analyst", descriptionPlain: "Analyze data.", additionalPlain: policy }]));
+  const result = await retrieveLeverOpportunities(employer);
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.opportunities[0].deadlineEvidence, { status: "rolling", supportingText: policy });
+});
+
+test("deadline ordering prioritizes upcoming dates, then ambiguous, rolling, unknown and past", () => {
+  const texts = ["Apply by January 1, 2026.", "Starts June 1, 2027.", "Applications accepted on a rolling basis.", "Apply by March 1, 2027.", "Apply by January 15.", "Apply by January 1, 2027."];
+  const sorted = texts.map(detectApplicationDeadline).sort((a,b) => compareDeadlines(a,b,"2026-12-08"));
+  assert.deepEqual(sorted.map(e => e.supportingText), [texts[5], texts[3], texts[4], texts[2], null, texts[0]]);
+  assert.equal(deadlineDate(detectApplicationDeadline("Apply by February 30, 2027.")), null);
+  assert.equal(deadlineDate(detectApplicationDeadline("Apply by January 15.")), null);
 });
