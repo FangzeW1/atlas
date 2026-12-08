@@ -49,6 +49,8 @@ type SearchState =
 
 export function Discovery() {
   const saved = useSavedOpportunities();
+  const [page, setPage] = useState(1);
+  const resultsHeading = useRef<HTMLHeadingElement>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [search, setSearch] = useState({ query: "" });
@@ -111,6 +113,7 @@ export function Discovery() {
   }, [search]);
 
   function searchFor(query: string) {
+    setPage(1);
     setState({ status: "loading" });
     setSearch({ query });
   }
@@ -130,6 +133,17 @@ export function Discovery() {
   const failed = results?.employers.filter((employer) => employer.status === "failed") ?? [];
   const allFailed = failed.length > 0 && failed.length === results?.employers.length;
   const count = results?.opportunities.length ?? 0;
+  const pageSize = 10;
+  const pageCount = Math.max(1, Math.ceil(count / pageSize));
+  const currentPage = Math.min(page, pageCount);
+  const start = (currentPage - 1) * pageSize;
+  const visible = results?.opportunities.slice(start, start + pageSize) ?? [];
+  const pageNumbers = Array.from(new Set([1, currentPage - 1, currentPage, currentPage + 1, pageCount])).filter(n => n >= 1 && n <= pageCount).sort((a, b) => a - b);
+  function goToPage(next: number) {
+    setPage(next);
+    resultsHeading.current?.focus();
+    resultsHeading.current?.scrollIntoView({ block: "start" });
+  }
   const savedKeys = new Set(saved.state.status === "ready"
     ? saved.state.data.opportunities.map(listingKey) : []);
 
@@ -187,7 +201,7 @@ export function Discovery() {
       </p>
 
         <div className="results-heading">
-          <h2 id="results-title">Opportunities</h2>
+          <h2 id="results-title" ref={resultsHeading} tabIndex={-1}>Opportunities</h2>
           <p className="results-status" role="status">{status}</p>
         </div>
         {failed.length > 0 && (
@@ -217,7 +231,7 @@ export function Discovery() {
         </p>
         {count > 0 && (
           <ul className="cards">
-            {results?.opportunities.map((opportunity) => (
+            {visible.map((opportunity) => (
               <li key={opportunityKey(opportunity)}>
                 <OpportunityCard
                   opportunity={opportunity}
@@ -237,6 +251,16 @@ export function Discovery() {
               </li>
             ))}
           </ul>
+        )}
+        {pageCount > 1 && (
+          <nav className="pagination" aria-label="Opportunity pages">
+            <p role="status">Showing {start + 1}–{Math.min(start + pageSize, count)} of {count} opportunities</p>
+            <div className="pagination-buttons">
+              <button className="secondary" disabled={currentPage === 1} onClick={() => goToPage(currentPage - 1)}>Previous</button>
+              {pageNumbers.map((n, i) => <span className="page-item" key={n}>{i > 0 && n - pageNumbers[i - 1] > 1 && <span aria-hidden="true">…</span>}<button className={n === currentPage ? "primary" : "secondary"} aria-current={n === currentPage ? "page" : undefined} aria-label={`Page ${n}`} onClick={() => goToPage(n)}>{n}</button></span>)}
+              <button className="secondary" disabled={currentPage === pageCount} onClick={() => goToPage(currentPage + 1)}>Next</button>
+            </div>
+          </nav>
         )}
       </section>
       </div>
