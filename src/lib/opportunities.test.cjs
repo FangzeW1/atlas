@@ -632,7 +632,7 @@ test("analysis returns validated output with deduplicated supporting excerpts", 
   assert.match(systemMessage.content, /short verbatim excerpts/i);
   assert.doesNotMatch(systemMessage.content, /supportingExcerpts/);
   assert.match(systemMessage.content, /omit uncertain matches/i);
-  assert.match(systemMessage.content, /no more than three entries per array/i);
+  assert.match(systemMessage.content, /up to five meaningful qualifications, up to five supported matches and up to five corresponding gaps/i);
 });
 
 test("validation derives an empty supporting excerpt array when evidence is absent", () => {
