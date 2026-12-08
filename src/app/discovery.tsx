@@ -49,6 +49,8 @@ type SearchState =
 
 export function Discovery() {
   const saved = useSavedOpportunities();
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
   const [search, setSearch] = useState({ query: "" });
   const [state, setState] = useState<SearchState>({ status: "loading" });
 
@@ -146,6 +148,8 @@ export function Discovery() {
     <>
       <div className="discovery-workspace">
       <aside className="discovery-sidebar" aria-label="Discovery controls">
+      <button className="secondary mobile-control" type="button" aria-expanded={filtersOpen} aria-controls="discovery-filters" onClick={() => setFiltersOpen(!filtersOpen)}>Filters {filtersOpen ? "−" : "+"}</button>
+      <div id="discovery-filters" className={`mobile-control-panel ${filtersOpen ? "is-open" : ""}`}>
       <form className="panel filters" aria-labelledby="filter-title" onSubmit={submit}
         onReset={() => searchFor("")}>
         <h2 id="filter-title">Filter opportunities</h2>
@@ -171,8 +175,11 @@ export function Discovery() {
           <button className="secondary" type="reset">Clear filters</button>
         </div>
       </form>
-
+      </div>
+      <button className="secondary mobile-control" type="button" aria-expanded={profileOpen} aria-controls="discovery-profile" onClick={() => setProfileOpen(!profileOpen)}>Career profile {profileOpen ? "−" : "+"}</button>
+      <div id="discovery-profile" className={`mobile-control-panel ${profileOpen ? "is-open" : ""}`}>
       <CareerProfileForm draft={draft} onChange={setDraft} error={prepared.error} />
+      </div>
       </aside>
       <section className="results" aria-labelledby="results-title">
         <p id="analysis-availability" className="analysis-status" role="status">
