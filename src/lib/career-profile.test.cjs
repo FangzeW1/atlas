@@ -107,3 +107,26 @@ test("analysis client rejects results for another listing and honors rate-limit 
     status: "error", message: "AI analysis is busy.", retryAfter: 15,
   });
 });
+
+test("analysis client rejects incomplete, legacy, and contradictory result structures", async (context) => {
+  const { profile } = prepareCareerProfile(draft);
+  const body = serializeAnalysisRequest(opportunity, profile);
+  const mock = context.mock.method(globalThis, "fetch", async () => Response.json(report));
+  const invalid = [
+    null,
+    {},
+    { ...report, analysis: { ...report.analysis, qualificationAssessments: undefined } },
+    { ...report, analysis: { ...report.analysis, matchingSkillsAndExperience: [], qualificationAssessments: undefined } },
+    { ...report, analysis: { ...report.analysis, qualificationAssessments: [{ ...report.analysis.qualificationAssessments[0], status: "supported" }] } },
+    { ...report, analysis: { ...report.analysis, qualificationAssessments: [{ ...report.analysis.qualificationAssessments[0], profileExcerpt: "SQL" }] } },
+    { ...report, analysis: { ...report.analysis, qualificationAssessments: [report.analysis.qualificationAssessments[0], report.analysis.qualificationAssessments[0]] } },
+    { ...report, availabilityVerification: { status: "reachable", checkedAt: "not a timestamp" } },
+  ];
+  for (const payload of invalid) {
+    mock.mock.mockImplementation(async () => Response.json(payload));
+    assert.deepEqual(await requestAnalysis(opportunity, body), {
+      status: "error",
+      message: "The analysis response had an unexpected format. Try again.",
+    });
+  }
+});
