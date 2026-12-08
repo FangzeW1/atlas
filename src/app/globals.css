@@ -151,3 +151,8 @@ blockquote { border-inline-start: 2px solid var(--accent); padding-inline-start:
 @media (max-width: 32rem) {
   .discovery-sidebar .filter-grid, .discovery-sidebar .profile-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+.discovery-shell .intro { padding-block: clamp(1.25rem, 3vw, 2rem) 1.25rem; }
+.results-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .25rem 1rem; margin-bottom: .75rem; }
+.results-heading .results-status { margin: 0; }
+.discovery-workspace .cards { margin-top: .75rem; }
