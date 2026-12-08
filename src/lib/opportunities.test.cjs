@@ -764,3 +764,28 @@ test("deadline ordering prioritizes upcoming dates, then ambiguous, rolling, unk
   assert.equal(deadlineDate(detectApplicationDeadline("Apply by February 30, 2027.")), null);
   assert.equal(deadlineDate(detectApplicationDeadline("Apply by January 15.")), null);
 });
+
+test("provider retrieval limits concurrent requests and releases permits on failure", async (t) => {
+  const { retrieveProviderOpportunities } = require("./providers");
+  let active = 0;
+  let peak = 0;
+  let started = 0;
+  const gate = Promise.withResolvers();
+  t.mock.method(globalThis, "fetch", async () => {
+    const index = started++;
+    active++;
+    peak = Math.max(peak, active);
+    await gate.promise;
+    active--;
+    if (index === 0) throw new Error("Network failure");
+    return Response.json([]);
+  });
+  const pending = Array.from({ length: 12 }, () => retrieveProviderOpportunities(employer));
+  assert.equal(started, 5);
+  gate.resolve();
+  const results = await Promise.all(pending);
+  assert.equal(peak, 5);
+  assert.equal(started, 12);
+  assert.equal(results.filter(r => !r.ok).length, 1);
+  assert.equal(results.filter(r => r.ok).length, 11);
+});
