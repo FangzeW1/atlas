@@ -344,17 +344,18 @@ function validateAnalysis(
     if (containsForbiddenClaim(item.jobExcerpt)) {
       return { category: "forbidden-claim", field: "qualificationAssessments.jobExcerpt" };
     }
-    if (item.profileExcerpt !== null) {
-      if (!isExcerptString(item.profileExcerpt, 300)) {
+    const profileExcerpt = item.profileExcerpt;
+    if (profileExcerpt !== null) {
+      if (!isExcerptString(profileExcerpt, 300)) {
         return { category: "invalid-field", field: "qualificationAssessments.profileExcerpt" };
       }
-      if (!profileText.some((source) => source.includes(item.profileExcerpt))) {
+      if (!profileText.some((source) => source.includes(profileExcerpt))) {
         return { category: "profile-excerpt-not-found", field: "qualificationAssessments.profileExcerpt" };
       }
     }
     // Missing information cannot prove a mismatch; claims of positive or partial
     // evidence likewise require a traceable excerpt from the submitted profile.
-    if ((item.status === "unknown") !== (item.profileExcerpt === null)) {
+    if ((item.status === "unknown") !== (profileExcerpt === null)) {
       return { category: "invalid-assessment-status", field: "qualificationAssessments.status" };
     }
     // One listing passage cannot support two contradictory assessments. Also
@@ -370,7 +371,7 @@ function validateAnalysis(
       classification: item.classification,
       status: item.status,
       jobExcerpt: item.jobExcerpt,
-      profileExcerpt: item.profileExcerpt,
+      profileExcerpt,
       explanation,
     });
   }
@@ -386,10 +387,11 @@ function validateAnalysis(
     if (containsForbiddenClaim(label)) {
       return { category: "forbidden-claim", field: "otherDemonstratedStrengths.item" };
     }
-    if (!isExcerptString(item.profileExcerpt, 300)) {
+    const strengthProfileExcerpt = item.profileExcerpt;
+    if (!isExcerptString(strengthProfileExcerpt, 300)) {
       return { category: "invalid-field", field: "otherDemonstratedStrengths.profileExcerpt" };
     }
-    if (!profileText.some((source) => source.includes(item.profileExcerpt))) {
+    if (!profileText.some((source) => source.includes(strengthProfileExcerpt))) {
       return { category: "profile-excerpt-not-found", field: "otherDemonstratedStrengths.profileExcerpt" };
     }
     if (!isExcerptString(item.jobExcerpt, 500)) {
@@ -408,7 +410,7 @@ function validateAnalysis(
     strengthKeys.add(key);
     otherDemonstratedStrengths.push({
       item: label,
-      profileExcerpt: item.profileExcerpt,
+      profileExcerpt: strengthProfileExcerpt,
       jobExcerpt: item.jobExcerpt,
     });
   }
