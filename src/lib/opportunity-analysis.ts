@@ -359,7 +359,7 @@ function validateAnalysis(
     }
     // One listing passage cannot support two contradictory assessments. Also
     // reject repeated requirement names even if the model varies its excerpts.
-    const key = requirement.toLocaleLowerCase().replace(/\\s+/g, " ").trim();
+    const key = requirement.toLocaleLowerCase().replace(/\s+/g, " ").trim();
     if (assessmentKeys.has(key) || assessmentExcerpts.has(item.jobExcerpt)) {
       return { category: "duplicate-assessment", field: "qualificationAssessments" };
     }
@@ -401,7 +401,7 @@ function validateAnalysis(
     if (containsForbiddenClaim(item.jobExcerpt)) {
       return { category: "forbidden-claim", field: "otherDemonstratedStrengths.jobExcerpt" };
     }
-    const key = label.toLocaleLowerCase().replace(/\\s+/g, " ").trim();
+    const key = label.toLocaleLowerCase().replace(/\s+/g, " ").trim();
     if (strengthKeys.has(key) || assessmentExcerpts.has(item.jobExcerpt)) {
       return { category: "duplicate-strength", field: "otherDemonstratedStrengths" };
     }
