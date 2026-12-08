@@ -179,8 +179,10 @@ export function Discovery() {
         {retryAt !== null && "Wait before retrying analysis. The buttons will become available automatically."}
       </p>
 
-        <h2 id="results-title">Opportunities</h2>
-        <p className="results-status" role="status">{status}</p>
+        <div className="results-heading">
+          <h2 id="results-title">Opportunities</h2>
+          <p className="results-status" role="status">{status}</p>
+        </div>
         {failed.length > 0 && (
           <details className="source-warning">
             <summary>Unavailable boards ({failed.length})</summary>
