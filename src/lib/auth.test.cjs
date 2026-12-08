@@ -359,3 +359,48 @@ test("migration 002 upgrades a populated Phase 5A database without changing sess
   assert.equal((await savedRequest(handler, "POST", user)).status, 200);
   assert.equal(database.prepare("SELECT user_id FROM saved_opportunity").get().user_id, user.id);
 });
+
+test("authenticated Greenhouse saves resolve trusted board data and survive refresh", async (context) => {
+  const { database, auth, request } = setup(context);
+  const first = await savedUser(request, "greenhouse-first@example.test");
+  const second = await savedUser(request, "greenhouse-second@example.test");
+  const identity = { sourceProvider: "greenhouse", boardId: "coreweave", sourceId: "12345" };
+  const url = "https://job-boards.greenhouse.io/coreweave/jobs/12345";
+  const mock = context.mock.method(globalThis, "fetch", async (address) => {
+    assert.equal(address, "https://boards-api.greenhouse.io/v1/boards/coreweave/jobs?content=true");
+    return Response.json({ jobs: [{
+      id: 12345, title: "Platform Engineer", location: { name: "New York, NY" },
+      absolute_url: url, content: "&lt;p&gt;Build cloud systems.&lt;/p&gt;",
+    }] });
+  });
+  const handler = createSavedOpportunitiesHandler(database, auth, origin);
+  assert.equal((await savedRequest(handler, "POST", first, { ...identity, sourceId: "not-a-number" })).status, 400);
+  const savedResponse = await savedRequest(handler, "POST", first, {
+    ...identity, title: "Spoofed title", employer: "Spoofed employer", sourceUrl: "https://example.com/fake",
+  });
+  assert.equal(savedResponse.status, 200);
+  const saved = await savedResponse.json();
+  assert.deepEqual(saved, {
+    ...identity,
+    title: "Platform Engineer",
+    employer: "CoreWeave",
+    location: "New York, NY",
+    sourceUrl: url,
+    applicationUrl: url,
+    savedAt: saved.savedAt,
+  });
+  assert.ok(Number.isFinite(Date.parse(saved.savedAt)));
+  assert.deepEqual(await (await savedRequest(handler, "GET", first)).json(), {
+    userId: first.id, opportunities: [saved],
+  });
+  assert.deepEqual(await (await savedRequest(handler, "GET", second)).json(), {
+    userId: second.id, opportunities: [],
+  });
+  assert.equal((await savedRequest(handler, "POST", first, identity)).status, 200);
+  assert.equal(mock.mock.callCount(), 1);
+  assert.equal(database.prepare("SELECT count(*) AS total FROM saved_opportunity WHERE source_provider = 'greenhouse'").get().total, 1);
+  assert.equal((await savedRequest(handler, "DELETE", first, identity)).status, 204);
+  assert.deepEqual(await (await savedRequest(handler, "GET", first)).json(), {
+    userId: first.id, opportunities: [],
+  });
+});
