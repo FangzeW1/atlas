@@ -6,6 +6,7 @@ const TRUSTED_LEVER_HOSTS = new Set(["jobs.lever.co", "apply.lever.co"]);
 function isTrustedApplicationUrl(
   value: string | null,
   sourceId: string,
+  provider: Opportunity["sourceProvider"],
 ): value is string {
   if (!value) {
     return false;
@@ -15,11 +16,11 @@ function isTrustedApplicationUrl(
     const url = new URL(value);
     return (
       url.protocol === "https:" &&
-      TRUSTED_LEVER_HOSTS.has(url.hostname) &&
+      (provider === "lever" ? TRUSTED_LEVER_HOSTS.has(url.hostname) : ["boards.greenhouse.io", "job-boards.greenhouse.io"].includes(url.hostname)) &&
       url.username === "" &&
       url.password === "" &&
       url.port === "" &&
-      url.pathname.split("/").includes(sourceId)
+      (provider === "lever" ? url.pathname.split("/").includes(sourceId) : /^\d+$/.test(sourceId) && url.pathname.endsWith(`/jobs/${sourceId}`))
     );
   } catch {
     return false;
@@ -30,8 +31,7 @@ export async function verifyOpportunityAvailability(
   opportunity: Opportunity,
 ): Promise<AvailabilityVerification> {
   if (
-    opportunity.sourceProvider !== "lever" ||
-    !isTrustedApplicationUrl(opportunity.applicationUrl, opportunity.sourceId)
+    !isTrustedApplicationUrl(opportunity.applicationUrl, opportunity.sourceId, opportunity.sourceProvider)
   ) {
     return { status: "inconclusive", checkedAt: new Date().toISOString() };
   }
