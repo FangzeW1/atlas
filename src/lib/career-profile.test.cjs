@@ -34,9 +34,11 @@ const report = {
   availabilityVerification: { status: "reachable", checkedAt: "2026-12-05T12:00:00.000Z", httpStatus: 200 },
   analysis: {
     careerAlignmentExplanation: "The role aligns with the profile.",
-    matchingSkillsAndExperience: [{ item: "Database skills", profileExcerpt: "SQL", jobExcerpt: "Use  SQL\nwith production data." }],
-    qualificationRequirements: [{ requirement: "Ticket handling", jobExcerpt: "Respond to customer tickets." }],
-    potentialGaps: [{ requirement: "Cloud support", jobExcerpt: "Cloud support preferred.", profileExcerpt: null, status: "not-mentioned" }],
+    qualificationAssessments: [
+      { requirement: "Ticket handling", classification: "required", status: "unknown", jobExcerpt: "Respond to customer tickets.", profileExcerpt: null, explanation: "The profile does not establish ticket handling." },
+      { requirement: "Cloud support", classification: "preferred", status: "unknown", jobExcerpt: "Cloud support preferred.", profileExcerpt: null, explanation: "Cloud support is not established." },
+    ],
+    otherDemonstratedStrengths: [{ item: "Database skills", profileExcerpt: "SQL", jobExcerpt: "Use  SQL\nwith production data." }],
     importantUncertainties: ["Training is unspecified."],
     supportingExcerpts: ["Use  SQL\nwith production data."],
   },

@@ -54,20 +54,11 @@ export type QualificationAssessment = {
 
 export type OpportunityAnalysis = {
   careerAlignmentExplanation: string;
-  matchingSkillsAndExperience: {
+  qualificationAssessments: QualificationAssessment[];
+  otherDemonstratedStrengths: {
     item: string;
     profileExcerpt: string;
     jobExcerpt: string;
-  }[];
-  qualificationRequirements: {
-    requirement: string;
-    jobExcerpt: string;
-  }[];
-  potentialGaps: {
-    requirement: string;
-    jobExcerpt: string;
-    profileExcerpt: string | null;
-    status: "not-mentioned" | "does-not-match";
   }[];
   supportingExcerpts: string[];
   importantUncertainties: string[];

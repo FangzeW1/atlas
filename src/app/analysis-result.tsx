@@ -33,23 +33,17 @@ function Excerpt({ label, text }: { label: string; text: string }) {
 
 export function AnalysisResult({ result }: { result: OpportunityAnalysisResponse }) {
   const { analysis, deadlineEvidence, availabilityVerification } = result;
-  const qualifications = new Map<string, {
-    requirement: string;
-    jobExcerpt: string;
-    gap?: (typeof analysis.potentialGaps)[number];
-    match?: (typeof analysis.matchingSkillsAndExperience)[number];
-  }>();
-  for (const item of analysis.qualificationRequirements) {
-    qualifications.set(item.jobExcerpt, item);
-  }
-  for (const gap of analysis.potentialGaps) {
-    qualifications.set(gap.jobExcerpt, { ...(qualifications.get(gap.jobExcerpt) ?? gap), gap });
-  }
-  for (const match of analysis.matchingSkillsAndExperience) {
-    const qualification = qualifications.get(match.jobExcerpt);
-    if (qualification) qualifications.set(match.jobExcerpt, { ...qualification, match });
-  }
-  const otherMatches = analysis.matchingSkillsAndExperience.filter(match => !qualifications.has(match.jobExcerpt));
+  const statusLabels = {
+    supported: "Supported match",
+    partial: "Partially supported",
+    unknown: "Not established by your profile",
+    "potential-mismatch": "Potential mismatch",
+  } as const;
+  const classificationLabels = {
+    required: "Required",
+    preferred: "Preferred",
+    unspecified: "Requirement not classified",
+  } as const;
   return (
     <div className="analysis-result">
       <h4>Opportunity analysis</h4>
@@ -59,32 +53,28 @@ export function AnalysisResult({ result }: { result: OpportunityAnalysisResponse
         <p>{analysis.careerAlignmentExplanation}</p>
       </section>
       <h5>Qualification assessment</h5>
-      {qualifications.size ? (
+      {analysis.qualificationAssessments.length ? (
         <div className="assessment-list">
-          {[...qualifications.values()].map(({ requirement, jobExcerpt, gap, match }) => {
-            const status = gap && match ? "Conflicting assessment · review evidence" :
-              gap?.status === "not-mentioned" ? "Not established by your profile" :
-              gap?.status === "does-not-match" ? "Potential mismatch" :
-              match ? "Supported match" : "Not assessed";
-            return (
-              <div className="assessment-item" key={jobExcerpt}>
-                <strong>{requirement}</strong>
-                <span className={match && !gap ? "assessment-status supported" : "assessment-status"}>{status}</span>
-                <details className="assessment-evidence">
-                  <summary>View evidence</summary>
-                  <Excerpt label="Listing excerpt" text={jobExcerpt} />
-                  {match && <Excerpt label="Profile excerpt" text={match.profileExcerpt} />}
-                  {gap?.profileExcerpt && gap.profileExcerpt !== match?.profileExcerpt && <Excerpt label="Profile excerpt" text={gap.profileExcerpt} />}
-                </details>
-              </div>
-            );
-          })}
+          {analysis.qualificationAssessments.map(({ requirement, classification, status, explanation, jobExcerpt, profileExcerpt }) => (
+            <div className="assessment-item" key={jobExcerpt}>
+              <strong>{requirement}</strong>
+              <span className={status === "supported" ? "assessment-status supported" : "assessment-status"}>
+                {classificationLabels[classification]} · {statusLabels[status]}
+              </span>
+              <p>{explanation}</p>
+              <details className="assessment-evidence">
+                <summary>View evidence</summary>
+                <Excerpt label="Listing excerpt" text={jobExcerpt} />
+                {profileExcerpt && <Excerpt label="Profile excerpt" text={profileExcerpt} />}
+              </details>
+            </div>
+          ))}
         </div>
       ) : <p>No explicit qualifications identified in this analysis.</p>}
       <h5>Other demonstrated strengths</h5>
-      {otherMatches.length ? (
+      {analysis.otherDemonstratedStrengths.length ? (
         <div className="assessment-list">
-          {otherMatches.map((match, index) => (
+          {analysis.otherDemonstratedStrengths.map((match, index) => (
             <div className="assessment-item" key={index}>
               <strong>{match.item}</strong>
               <details className="assessment-evidence">

@@ -55,24 +55,11 @@ function createOpportunity(overrides = {}) {
 function validAnalysis() {
   return {
     careerAlignmentExplanation: "SQL experience aligns with the role.",
-    matchingSkillsAndExperience: [
-      {
-        item: "SQL",
-        profileExcerpt: "SQL",
-        jobExcerpt: "SQL required",
-      },
+    qualificationAssessments: [
+      { requirement: "SQL", classification: "required", status: "supported", profileExcerpt: "SQL", jobExcerpt: "SQL required", explanation: "SQL is directly evidenced." },
+      { requirement: "AWS experience", classification: "preferred", status: "unknown", profileExcerpt: null, jobExcerpt: "Experience with AWS preferred", explanation: "AWS experience is not established by the profile." },
     ],
-    qualificationRequirements: [
-      { requirement: "SQL required", jobExcerpt: "SQL required" },
-    ],
-    potentialGaps: [
-      {
-        requirement: "AWS experience",
-        jobExcerpt: "Experience with AWS preferred",
-        profileExcerpt: null,
-        status: "not-mentioned",
-      },
-    ],
+    otherDemonstratedStrengths: [],
     importantUncertainties: ["The profile does not mention AWS experience."],
   };
 }
@@ -335,7 +322,7 @@ test("analysis rejects evidence that is not in the original job description", as
   configureGroq(t);
   const logs = captureErrors(t);
   const unsupported = validAnalysis();
-  unsupported.matchingSkillsAndExperience[0].jobExcerpt = "Kubernetes expert";
+  unsupported.qualificationAssessments[0].jobExcerpt = "Kubernetes expert";
   t.mock.method(globalThis, "fetch", async () =>
     Response.json({
       choices: [
@@ -359,7 +346,7 @@ test("analysis rejects evidence that is not in the original job description", as
       "[opportunity-analysis] Invalid Groq model output",
       {
         category: "job-excerpt-not-found",
-        field: "matchingSkillsAndExperience.jobExcerpt",
+        field: "qualificationAssessments.jobExcerpt",
         finishReason: "stop",
       },
     ],
@@ -388,38 +375,31 @@ test("analysis logs fixed categories and fields for schema and evidence failures
       },
     },
     {
-      category: "invalid-matching-skill-structure",
-      field: "matchingSkillsAndExperience",
+      category: "invalid-assessment-structure",
+      field: "qualificationAssessments",
       change: (analysis) => {
-        analysis.matchingSkillsAndExperience[0] = null;
+        analysis.qualificationAssessments[0] = null;
       },
     },
     {
       category: "profile-excerpt-not-found",
-      field: "matchingSkillsAndExperience.profileExcerpt",
+      field: "qualificationAssessments.profileExcerpt",
       change: (analysis) => {
-        analysis.matchingSkillsAndExperience[0].profileExcerpt = "Data analytics\nSQL";
+        analysis.qualificationAssessments[0].profileExcerpt = "Data analytics\\nSQL";
       },
     },
     {
-      category: "invalid-qualification-structure",
-      field: "qualificationRequirements",
+      category: "invalid-assessment-status",
+      field: "qualificationAssessments.status",
       change: (analysis) => {
-        analysis.qualificationRequirements[0] = "private model text";
+        analysis.qualificationAssessments[1].status = "supported";
       },
     },
     {
-      category: "invalid-gap-structure",
-      field: "potentialGaps",
+      category: "duplicate-assessment",
+      field: "qualificationAssessments",
       change: (analysis) => {
-        analysis.potentialGaps[0] = [];
-      },
-    },
-    {
-      category: "invalid-gap-status",
-      field: "potentialGaps.status",
-      change: (analysis) => {
-        analysis.potentialGaps[0].status = "does-not-match";
+        analysis.qualificationAssessments.push({...analysis.qualificationAssessments[0], status: "partial"});
       },
     },
     {
@@ -590,9 +570,13 @@ test("analysis replaces unrecognized Groq diagnostic fields with unknown", async
 test("analysis returns validated output with deduplicated supporting excerpts", async (t) => {
   configureGroq(t);
   const modelAnalysis = validAnalysis();
-  modelAnalysis.qualificationRequirements.push({
+  modelAnalysis.qualificationAssessments.push({
     requirement: "Python",
+    classification: "required",
+    status: "unknown",
     jobExcerpt: "Python required",
+    profileExcerpt: null,
+    explanation: "Python experience is not established.",
   });
   let requestOptions;
   t.mock.method(globalThis, "fetch", async (_url, options) => {
@@ -615,8 +599,8 @@ test("analysis returns validated output with deduplicated supporting excerpts", 
       ...modelAnalysis,
       supportingExcerpts: [
         "SQL required",
-        "Python required",
         "Experience with AWS preferred",
+        "Python required",
       ],
     },
   });
@@ -632,15 +616,14 @@ test("analysis returns validated output with deduplicated supporting excerpts", 
   assert.match(systemMessage.content, /short verbatim excerpts/i);
   assert.doesNotMatch(systemMessage.content, /supportingExcerpts/);
   assert.match(systemMessage.content, /omit uncertain matches/i);
-  assert.match(systemMessage.content, /up to five meaningful qualifications, up to five supported matches and up to five corresponding gaps/i);
+  assert.match(systemMessage.content, /up to five meaningful qualifications and up to five other strengths/i);
 });
 
 test("validation derives an empty supporting excerpt array when evidence is absent", () => {
   const modelAnalysis = {
     ...validAnalysis(),
-    matchingSkillsAndExperience: [],
-    qualificationRequirements: [],
-    potentialGaps: [],
+    qualificationAssessments: [],
+    otherDemonstratedStrengths: [],
   };
   assert.deepEqual(
     validateOpportunityAnalysis(modelAnalysis, "SQL required", validProfile()),
@@ -843,4 +826,32 @@ test("unknown filters retain unclassified listings", () => {
   assert.deepEqual(filterOpportunities([unknown, known], { workplaceType: "unknown" }), [unknown]);
   assert.deepEqual(filterOpportunities([unknown, known], { workplaceType: "on-site" }), [known]);
   assert.deepEqual(filterOpportunities([unknown, known], { employmentType: "unknown" }), [unknown]);
+});
+
+test("unified assessments enforce distinct qualifications and exact evidence", () => {
+  const description = "SQL required. Experience with AWS preferred. Python required.";
+  const profile = validProfile();
+  const mutate = (edit, source = description, candidate = profile) => {
+    const analysis = validAnalysis();
+    edit(analysis);
+    return validateOpportunityAnalysis(analysis, source, candidate);
+  };
+  assert.equal(mutate(a => { a.matchingSkillsAndExperience = []; }), null);
+  assert.equal(mutate(a => { a.qualificationAssessments[0].classification = "mandatory"; }), null);
+  assert.equal(mutate(a => { a.qualificationAssessments[0].jobExcerpt = " SQL required"; }), null);
+  assert.equal(mutate(a => { a.qualificationAssessments[0].profileExcerpt = "SQL "; }), null);
+  assert.equal(mutate(a => { a.qualificationAssessments[0].profileExcerpt = null; }), null);
+  assert.equal(mutate(a => { a.qualificationAssessments[1].status = "potential-mismatch"; }), null);
+  assert.equal(mutate(a => { a.qualificationAssessments[1].status = "partial"; }), null);
+  assert.equal(mutate(a => { a.qualificationAssessments[0].status = "partial"; a.qualificationAssessments[0].profileExcerpt = "SQL"; })?.qualificationAssessments[0].status, "partial");
+  assert.equal(mutate(a => { a.qualificationAssessments[1].status = "supported"; a.qualificationAssessments[1].profileExcerpt = "AWS"; }, description, {...profile, careerInterests: "AWS"}), null);
+  assert.equal(mutate(a => { a.qualificationAssessments[1].status = "unknown"; a.qualificationAssessments[1].profileExcerpt = "SQL"; }), null);
+  assert.equal(mutate(a => { a.qualificationAssessments.push({...a.qualificationAssessments[0], requirement: "sql"}); }), null);
+  assert.equal(mutate(a => { a.qualificationAssessments.push({...a.qualificationAssessments[0], requirement: "SQL database"}); }), null);
+  assert.equal(mutate(a => { a.otherDemonstratedStrengths.push({item: "SQL", profileExcerpt: "SQL", jobExcerpt: "SQL required"}); }), null);
+  assert.equal(mutate(a => { a.otherDemonstratedStrengths.push({item: "SQL", profileExcerpt: "SQL", jobExcerpt: "Python required"}); })?.otherDemonstratedStrengths.length, 1);
+  assert.equal(mutate(a => { a.otherDemonstratedStrengths.push({item: "SQL", profileExcerpt: "SQL", jobExcerpt: "Python required"}, {item: "sql", profileExcerpt: "SQL", jobExcerpt: "Python required"}); }), null);
+  assert.equal(mutate(a => { a.qualificationAssessments[0].explanation = "Applications are open."; }), null);
+  assert.equal(mutate(a => { a.otherDemonstratedStrengths.push({item: "This is a 90% match", profileExcerpt: "SQL", jobExcerpt: "Python required"}); }), null);
+  assert.equal(mutate(a => { a.qualificationAssessments[0].profileExcerpt = "SQL"; }, "SQL required. Experience with AWS preferred." )?.qualificationAssessments[0].status, "supported");
 });
