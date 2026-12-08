@@ -185,3 +185,16 @@ body { background: #f4f7f8; }
 @media (max-width: 32rem) {
   .discovery-workspace .analyze-button { margin-inline-start: 0; width: 100%; }
 }
+
+.action-icon { width: 1.05em; height: 1.05em; flex: none; vertical-align: -.15em; }
+.card-tools { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: .5rem; }
+.card-tools button, .card-tools a { font-size: .85rem; }
+.card-tools button, .card-tools a, .card-actions button, .card-actions a { display: inline-flex; align-items: center; justify-content: center; gap: .35rem; }
+.discovery-workspace .facts { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; }
+.discovery-workspace .facts dd { display: flex; align-items: center; gap: .4rem; color: var(--muted); }
+.discovery-workspace .card-actions a { min-height: 2.75rem; border: 1px solid #899e9e; border-radius: .45rem; padding: .5rem .8rem; text-decoration: none; }
+.discovery-workspace .card-actions a:hover { background: var(--wash); }
+@media (max-width: 40rem) {
+  .discovery-workspace .card-heading { flex-wrap: wrap; }
+  .card-tools { justify-content: flex-start; }
+}
