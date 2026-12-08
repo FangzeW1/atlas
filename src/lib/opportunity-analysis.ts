@@ -135,7 +135,7 @@ function isStringArray(value: unknown, maximumItems: number): value is string[] 
 
 function isExcerptString(value: unknown, maximumLength: number): value is string {
   return (
-    typeof value === "string" && value.length > 0 && value.length <= maximumLength
+    typeof value === "string" && value.trim().length > 0 && value.length <= maximumLength
   );
 }
 
@@ -326,7 +326,6 @@ function validateAnalysis(
   }
 
   const profileText = [
-    profile.careerInterests,
     ...profile.skills,
     profile.experience ?? "",
     profile.education ?? "",
