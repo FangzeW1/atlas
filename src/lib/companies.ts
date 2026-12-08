@@ -9,4 +9,7 @@ export type Employer = {
 export const EMPLOYERS = [
   { name: "Duetti", provider: "lever", boardId: "duetti" },
   { name: "Syntax Data", provider: "lever", boardId: "syntax" },
+  { name: "CertiK", provider: "lever", boardId: "certik" },
+  { name: "Drivetrain", provider: "lever", boardId: "drivetrain" },
+  { name: "ShopBack", provider: "lever", boardId: "shopback-2" },
 ] as const satisfies readonly Employer[];
