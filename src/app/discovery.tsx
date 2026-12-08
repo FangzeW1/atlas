@@ -167,7 +167,7 @@ export function Discovery() {
           ))}
         </div>
         <div className="actions">
-          <button className="primary" type="submit">Search</button>
+          <button className="primary" type="submit"><svg className="action-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 5 5" /></svg> Search</button>
           <button className="secondary" type="reset">Clear filters</button>
         </div>
       </form>
