@@ -1,6 +1,6 @@
 import { verifyOpportunityAvailability } from "../../../../lib/availability";
 import { EMPLOYERS } from "../../../../lib/companies";
-import { retrieveLeverOpportunities } from "../../../../lib/lever";
+import { retrieveProviderOpportunities } from "../../../../lib/providers";
 
 export async function POST(request: Request) {
   const params = new URL(request.url).searchParams;
@@ -14,7 +14,7 @@ export async function POST(request: Request) {
     return Response.json({ error: "invalid_listing" }, { status: 400 });
   }
 
-  const retrieval = await retrieveLeverOpportunities(employer);
+  const retrieval = await retrieveProviderOpportunities(employer);
   if (!retrieval.ok) {
     return Response.json({ error: "listing_retrieval_failed" }, { status: 502 });
   }
