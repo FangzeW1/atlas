@@ -1,3 +1,4 @@
+import { deadlineDate } from "../lib/deadline";
 import type { AvailabilityVerification, DeadlineEvidence, OpportunityAnalysisResponse } from "../lib/types";
 
 export function ApplicationPageEvidence({ check }: { check: AvailabilityVerification }) {
@@ -16,9 +17,9 @@ export function ApplicationPageEvidence({ check }: { check: AvailabilityVerifica
 }
 
 export function ApplicationDeadline({ evidence }: { evidence: DeadlineEvidence }) {
-  return evidence.status === "explicit"
-    ? <blockquote>{evidence.supportingText}</blockquote>
-    : <p>Unknown · No explicit deadline detected in the listing.</p>;
+  const date = deadlineDate(evidence);
+  if (evidence.status === "not-detected") return <p>Unknown · No deadline evidence detected in the listing.</p>;
+  return <><p>{evidence.status === "rolling" ? "Rolling applications" : date ? (date < new Date().toISOString().slice(0, 10) ? "Past deadline · " : "Published deadline · ") + date : "Published deadline · Date not normalized"}</p><blockquote>{evidence.supportingText}</blockquote></>;
 }
 
 function Excerpt({ label, text }: { label: string; text: string }) {
