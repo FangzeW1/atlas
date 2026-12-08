@@ -208,3 +208,13 @@ body { background: #f4f7f8; }
 .discovery-sidebar input, .discovery-sidebar select { min-height: 2.5rem; padding-block: .4rem; }
 .discovery-sidebar .actions button { display: inline-flex; align-items: center; justify-content: center; gap: .35rem; flex: 1 1 auto; font-size: .85rem; }
 .discovery-sidebar .profile .muted, .discovery-sidebar .profile-guidance { font-size: .85rem; }
+
+.mobile-control { display: none; }
+@media (max-width: 56rem) {
+  .discovery-sidebar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
+  .mobile-control { display: block; font-size: .9rem; padding-inline: .5rem; }
+  .mobile-control-panel { display: none; grid-column: 1 / -1; }
+  .mobile-control-panel.is-open { display: block; }
+  .discovery-sidebar > .mobile-control { grid-row: 1; }
+  .discovery-sidebar .profile { margin-top: 0; }
+}
