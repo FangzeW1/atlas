@@ -2,6 +2,7 @@ export type OpportunityProvider = "lever";
 
 export type DeadlineEvidence =
   | { status: "explicit"; supportingText: string }
+  | { status: "rolling"; supportingText: string }
   | { status: "not-detected"; supportingText: null };
 
 export type Opportunity = {
