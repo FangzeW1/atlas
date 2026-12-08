@@ -144,6 +144,18 @@ export function Discovery() {
     resultsHeading.current?.focus();
     resultsHeading.current?.scrollIntoView({ block: "start" });
   }
+  function renderPagination(top: boolean) {
+    return pageCount > 1 ? (
+      <nav className={`pagination ${top ? "pagination-top" : ""}`} aria-label={top ? "Opportunity pages, top" : "Opportunity pages, bottom"}>
+            {!top && <p role="status">Showing {start + 1}–{Math.min(start + pageSize, count)} of {count} opportunities</p>}
+            <div className="pagination-buttons">
+              <button className="secondary" disabled={currentPage === 1} onClick={() => goToPage(currentPage - 1)}>Previous</button>
+              {pageNumbers.map((n, i) => <span className="page-item" key={n}>{i > 0 && n - pageNumbers[i - 1] > 1 && <span aria-hidden="true">…</span>}<button className={n === currentPage ? "primary" : "secondary"} aria-current={n === currentPage ? "page" : undefined} aria-label={`Page ${n}`} onClick={() => goToPage(n)}>{n}</button></span>)}
+              <button className="secondary" disabled={currentPage === pageCount} onClick={() => goToPage(currentPage + 1)}>Next</button>
+            </div>
+          </nav>
+    ) : null;
+  }
   const savedKeys = new Set(saved.state.status === "ready"
     ? saved.state.data.opportunities.map(listingKey) : []);
 
@@ -203,6 +215,7 @@ export function Discovery() {
         <div className="results-heading">
           <h2 id="results-title" ref={resultsHeading} tabIndex={-1}>Opportunities</h2>
           <p className="results-status" role="status">{status}</p>
+          {renderPagination(true)}
         </div>
         {failed.length > 0 && (
           <details className="source-warning">
@@ -252,16 +265,7 @@ export function Discovery() {
             ))}
           </ul>
         )}
-        {pageCount > 1 && (
-          <nav className="pagination" aria-label="Opportunity pages">
-            <p role="status">Showing {start + 1}–{Math.min(start + pageSize, count)} of {count} opportunities</p>
-            <div className="pagination-buttons">
-              <button className="secondary" disabled={currentPage === 1} onClick={() => goToPage(currentPage - 1)}>Previous</button>
-              {pageNumbers.map((n, i) => <span className="page-item" key={n}>{i > 0 && n - pageNumbers[i - 1] > 1 && <span aria-hidden="true">…</span>}<button className={n === currentPage ? "primary" : "secondary"} aria-current={n === currentPage ? "page" : undefined} aria-label={`Page ${n}`} onClick={() => goToPage(n)}>{n}</button></span>)}
-              <button className="secondary" disabled={currentPage === pageCount} onClick={() => goToPage(currentPage + 1)}>Next</button>
-            </div>
-          </nav>
-        )}
+        {renderPagination(false)}
       </section>
       </div>
     </>
@@ -339,7 +343,6 @@ function OpportunityCard({ opportunity, analysis, analysisDisabled, onAnalyze, s
           <p role="status">
             {check && typeof check === "object" ? <ApplicationPageEvidence check={check} /> : availability}
           </p>
-          <p className="muted">Hiring status is unknown.</p>
         </div>
       </div>
 
