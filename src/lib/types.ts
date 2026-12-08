@@ -43,6 +43,15 @@ export type TemporaryCareerProfile = {
   education?: string;
 };
 
+export type QualificationAssessment = {
+  requirement: string;
+  classification: "required" | "preferred" | "unspecified";
+  status: "supported" | "partial" | "unknown" | "potential-mismatch";
+  jobExcerpt: string;
+  profileExcerpt: string | null;
+  explanation: string;
+};
+
 export type OpportunityAnalysis = {
   careerAlignmentExplanation: string;
   matchingSkillsAndExperience: {
