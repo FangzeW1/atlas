@@ -35,8 +35,8 @@ export function AccountLink() {
   const label = account === null ? "Log in / Sign up" : account ?? "Account";
   return (
     <nav className="account-nav" aria-label="Account">
-      {typeof account === "string" && <Link href="/saved">Saved</Link>}
-      <Link className="account-link" href="/account" title={label}>{label}</Link>
+      {typeof account === "string" && <Link href="/saved"><svg className="action-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M6 4h12v17l-6-4-6 4z" /></svg> Saved</Link>}
+      <Link className="account-link" href="/account" title={label}><svg className="action-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><circle cx="12" cy="8" r="4" /><path d="M4 21v-2a8 8 0 0 1 16 0v2" /></svg><span>{label}</span></Link>
     </nav>
   );
 }
