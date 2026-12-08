@@ -274,7 +274,15 @@ body { background: #f4f7f8; }
   outline-offset: 3px;
 }
 @media (max-width: 40rem) {
-  .analysis-result .assessment-item, .analysis-result .analysis-alignment { padding: .75rem; }
+  .analysis-result { font-size: .875rem; line-height: 1.5; }
+  .analysis-result h4, .analysis-result h5 { font-size: 1rem; }
+  .analysis-result .assessment-item > strong { font-size: .9375rem; line-height: 1.4; }
+  .analysis-result .assessment-status { font-size: .75rem; }
+  .analysis-result .assessment-item, .analysis-result .analysis-alignment { padding: .65rem; }
+  .analysis-result .assessment-list { gap: .5rem; }
+  .analysis-result .analysis-alignment { margin-block: .75rem; }
+  .analysis-result .assessment-evidence summary { font-size: .8125rem; min-height: 2.75rem; padding-block: .65rem; }
+  .analysis-result blockquote { font-size: .875rem; }
 }
 
 .results-heading .pagination-top { margin: 0; justify-items: end; gap: 0; }
