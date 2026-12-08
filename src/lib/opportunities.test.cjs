@@ -697,14 +697,14 @@ test("discovery shares successful boards across filters and retries a failed boa
   const duetti = "https://api.lever.co/v0/postings/duetti?mode=json";
   const syntax = "https://api.lever.co/v0/postings/syntax?mode=json";
   const { EMPLOYERS } = require("./companies");
-  const boards = EMPLOYERS.map(e => `https://api.lever.co/v0/postings/${encodeURIComponent(e.boardId)}?mode=json`);
+  const boards = EMPLOYERS.map(e => e.provider === "greenhouse" ? `https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(e.boardId)}/jobs?content=true` : `https://api.lever.co/v0/postings/${encodeURIComponent(e.boardId)}?mode=json`);
   const calls = [];
   const firstDuetti = Promise.withResolvers();
   let duettiAttempts = 0;
   context.mock.method(globalThis, "fetch", async (url) => {
     calls.push(url);
     if (url === duetti && ++duettiAttempts === 1) return firstDuetti.promise;
-    if (url !== duetti && url !== syntax) return Response.json([]);
+    if (url !== duetti && url !== syntax) return Response.json(url.includes("boards-api.greenhouse.io") ? { jobs: [] } : []);
     const posting = url === syntax
       ? { id: "support", text: "IT Support", workplaceType: "on-site" }
       : { id: "intern", text: "Security Intern", workplaceType: "hybrid" };
@@ -723,7 +723,7 @@ test("discovery shares successful boards across filters and retries a failed boa
   const initialCalls = [...calls];
   firstDuetti.reject(new DOMException("Timed out", "TimeoutError"));
   const [partial, filteredPartial] = await Promise.all([initial, overlapping]);
-  assert.deepEqual(initialCalls, boards);
+  assert.deepEqual(initialCalls, boards.slice(0, 5));
   assert.deepEqual(partial.employers.map(({ status }) => status), boards.map(url => url === duetti ? "failed" : "success"));
   assert.match(partial.employers[0].error, /timed out/);
   assert.deepEqual(partial.opportunities.map(({ sourceId }) => sourceId), ["support"]);
@@ -824,4 +824,23 @@ test("Greenhouse verification accepts only trusted matching job URLs", async (t)
   }
   assert.equal(mock.mock.calls.length, 1);
   assert.equal(mock.mock.calls[0].arguments[1].redirect, "manual");
+});
+
+test("classification normalizes aliases and preserves uncertain workplace arrangements", () => {
+  const { normalizeWorkplace, normalizeEmployment, inferWorkplace, inferEmployment } = require("./classification");
+  assert.equal(normalizeWorkplace("In-person"), "on-site");
+  assert.equal(normalizeWorkplace("Onsite"), "on-site");
+  assert.equal(normalizeEmployment("full time"), "Full-time");
+  assert.equal(inferWorkplace("Engineer", "New York, NY", null), null);
+  assert.equal(inferWorkplace("Engineer", "New York (Hybrid)", null), "hybrid");
+  assert.equal(inferWorkplace("Engineer", "Remote", "This role is hybrid."), null);
+  assert.equal(inferEmployment("Software Engineering Intern", null), "Internship");
+  assert.equal(inferEmployment("Engineer", "We mentor interns."), null);
+});
+test("unknown filters retain unclassified listings", () => {
+  const unknown = createOpportunity({ workplaceType: null, employmentType: null, title: "Engineer" });
+  const known = createOpportunity({ workplaceType: "In-person", employmentType: "Full-time" });
+  assert.deepEqual(filterOpportunities([unknown, known], { workplaceType: "unknown" }), [unknown]);
+  assert.deepEqual(filterOpportunities([unknown, known], { workplaceType: "on-site" }), [known]);
+  assert.deepEqual(filterOpportunities([unknown, known], { employmentType: "unknown" }), [unknown]);
 });
