@@ -69,7 +69,7 @@ test("profile input respects required, field, skill and encoded body limits", ()
 
 test("career profile explains how to use the listing analysis after the fields", () => {
   const markup = renderToStaticMarkup(createElement(CareerProfileForm, { draft, onChange() {} }));
-  const guidance = "Your career profile is used to personalize opportunity analysis. Select <strong>Analyze relevance</strong> on any listing below to see how it matches your interests and skills.";
+  const guidance = "Your career profile is used to personalize opportunity analysis. Select <strong>Analyze relevance</strong> on any listing to see how it matches your interests and skills.";
   assert.ok(markup.includes(guidance));
   assert.ok(markup.indexOf(guidance) > markup.lastIndexOf("</textarea>"));
 });
