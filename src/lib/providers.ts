@@ -1,4 +1,5 @@
 import type { Employer } from "./companies";
+import { retrieveGreenhouseOpportunities } from "./greenhouse";
 import { retrieveLeverOpportunities } from "./lever";
 import type { Opportunity, OpportunityProvider } from "./types";
 
@@ -10,6 +11,7 @@ type ProviderRetriever = (employer: Employer) => Promise<BoardResult>;
 
 const retrievers: Record<OpportunityProvider, ProviderRetriever> = {
   lever: retrieveLeverOpportunities,
+  greenhouse: retrieveGreenhouseOpportunities,
 };
 
 const MAX_CONCURRENT_RETRIEVALS = 5;
