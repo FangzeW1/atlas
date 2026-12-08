@@ -6,7 +6,7 @@ import {
   hasGroqConfiguration,
   parseAnalysisRequest,
 } from "@/lib/opportunity-analysis";
-import { retrieveLeverOpportunities } from "@/lib/lever";
+import { retrieveProviderOpportunities } from "@/lib/providers";
 
 import { analysisRequestLimits } from "@/lib/career-profile";
 import type { OpportunityAnalysisResponse } from "@/lib/types";
@@ -63,7 +63,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const retrieval = await retrieveLeverOpportunities(employer);
+    const retrieval = await retrieveProviderOpportunities(employer);
     if (!retrieval.ok) {
       return errorResponse("listing_retrieval_failed", 502);
     }
