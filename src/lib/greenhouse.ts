@@ -1,3 +1,4 @@
+import { inferEmployment, inferWorkplace } from "./classification";
 import type { Employer } from "./companies";
 import type { BoardResult } from "./providers";
 import type { Opportunity } from "./types";
@@ -39,7 +40,9 @@ export async function retrieveGreenhouseOpportunities(employer: Employer): Promi
         sourceProvider: employer.provider, boardId: employer.boardId, sourceId: String(job.id),
         companyName: employer.name, title: string(job.title)!,
         location: record(job.location) ? string(job.location.name) : null,
-        additionalLocations: null, country: null, employmentType: null, workplaceType: null,
+        additionalLocations: null, country: null,
+        employmentType: inferEmployment(string(job.title)!, description),
+        workplaceType: inferWorkplace(string(job.title)!, record(job.location) ? string(job.location.name) : null, description),
         listingCreatedAt: null, description, deadlineEvidence: detectApplicationDeadline(description),
         sourceUrl, applicationUrl: sourceUrl,
       });
