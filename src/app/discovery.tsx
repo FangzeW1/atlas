@@ -320,7 +320,7 @@ function OpportunityCard({ opportunity, analysis, analysisDisabled, onAnalyze, s
           <p className="employer">{opportunity.companyName}</p>
           <h3>{opportunity.title}</h3>
         </div>
-        <div className="card-tools"><span className="source">Lever</span>{saveAction}</div>
+        <div className="card-tools"><span className="source">{opportunity.sourceProvider === "greenhouse" ? "Greenhouse" : "Lever"}</span>{saveAction}</div>
       </div>
 
       <dl className="facts">
