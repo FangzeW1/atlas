@@ -30,11 +30,16 @@ const fields = [
   ["employmentType", "Employment type", [
     ["full-time", "Full-time"],
     ["internship", "Internship"],
+    ["part-time", "Part-time"],
+    ["contract", "Contract"],
+    ["temporary", "Temporary"],
+    ["unknown", "Unknown"],
   ]],
   ["workplaceType", "Workplace type", [
     ["on-site", "On-site"],
     ["hybrid", "Hybrid"],
     ["remote", "Remote"],
+    ["unknown", "Unknown"],
   ]],
 ] as const satisfies readonly [
   keyof OpportunityFilters,
