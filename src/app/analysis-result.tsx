@@ -109,7 +109,7 @@ export function AnalysisResult({ result }: { result: OpportunityAnalysisResponse
         <div>
           <h5>Application page</h5>
           <p><ApplicationPageEvidence check={availabilityVerification} /></p>
-          <p className="muted">Hiring status is unknown.</p>
+          <p className="muted">Page checks confirm reachability, not whether hiring is ongoing.</p>
         </div>
       </div>
     </div>
