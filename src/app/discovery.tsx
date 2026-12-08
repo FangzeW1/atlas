@@ -218,12 +218,12 @@ export function Discovery() {
                   analysisDisabled={!prepared.profile || analysis?.state.status === "loading" || retryAt !== null}
                   onAnalyze={() => void analyze(opportunity)}
                   saveAction={saved.state.status === "signed-out" ? (
-                    <Link href="/account">Sign in to save</Link>
+                    <Link href="/account"><ActionIcon name="bookmark" /> Sign in to save</Link>
                   ) : saved.state.status === "ready" ? (
                     <button className="secondary" type="button" disabled={saved.pending !== null || savedKeys.has(listingKey(opportunity))}
                       onClick={() => void saved.change(opportunity, "POST")}
                       aria-label={`${savedKeys.has(listingKey(opportunity)) ? "Saved" : "Save"} ${opportunity.title} at ${opportunity.companyName}`}>
-                      {saved.pending === listingKey(opportunity) ? "Saving…" : savedKeys.has(listingKey(opportunity)) ? "Saved" : "Save opportunity"}
+                      <ActionIcon name="bookmark" />{saved.pending === listingKey(opportunity) ? "Saving…" : savedKeys.has(listingKey(opportunity)) ? "Saved" : "Save opportunity"}
                     </button>
                   ) : null}
                 />
@@ -235,6 +235,18 @@ export function Discovery() {
       </div>
     </>
   );
+}
+
+function ActionIcon({ name }: { name: "bookmark" | "location" | "briefcase" | "building" | "shield" | "sparkles" }) {
+  const paths = {
+    bookmark: "M6 4h12v17l-6-4-6 4z",
+    location: "M20 10c0 6-8 11-8 11S4 16 4 10a8 8 0 1 1 16 0z M12 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6",
+    briefcase: "M3 7h18v14H3z M8 7V3h8v4 M3 12h18",
+    building: "M4 21V3h12v18 M16 9h4v12 M8 7h4 M8 11h4 M8 15h4 M2 21h20",
+    shield: "M12 3l8 3v6c0 5-8 9-8 9s-8-4-8-9V6z M8 12l3 3 5-6",
+    sparkles: "M12 2l2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5z",
+  };
+  return <svg aria-hidden="true" className="action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]} /></svg>;
 }
 
 function OpportunityCard({ opportunity, analysis, analysisDisabled, onAnalyze, saveAction }: {
@@ -277,13 +289,13 @@ function OpportunityCard({ opportunity, analysis, analysisDisabled, onAnalyze, s
           <p className="employer">{opportunity.companyName}</p>
           <h3>{opportunity.title}</h3>
         </div>
-        <span className="source">Lever</span>
+        <div className="card-tools"><span className="source">Lever</span>{saveAction}</div>
       </div>
 
       <dl className="facts">
-        <div><dt>Location</dt><dd>{locations.join(" · ") || opportunity.country || "Unknown"}</dd></div>
-        <div><dt>Employment type</dt><dd>{opportunity.employmentType ?? "Unknown"}</dd></div>
-        <div><dt>Workplace type</dt><dd>{opportunity.workplaceType ?? "Unknown"}</dd></div>
+        <div><dt className="sr-only">Location</dt><dd><ActionIcon name="location" />{locations.join(" · ") || opportunity.country || "Unknown"}</dd></div>
+        <div><dt className="sr-only">Employment type</dt><dd><ActionIcon name="briefcase" />{opportunity.employmentType ?? "Unknown"}</dd></div>
+        <div><dt className="sr-only">Workplace type</dt><dd><ActionIcon name="building" />{opportunity.workplaceType ?? "Unknown"}</dd></div>
       </dl>
 
       <div className="evidence">
@@ -301,7 +313,6 @@ function OpportunityCard({ opportunity, analysis, analysisDisabled, onAnalyze, s
       </div>
 
       <div className="actions card-actions">
-        {saveAction}
         {listing && <a href={listing} aria-label={`View listing for ${opportunity.title} at ${opportunity.companyName}`}>View listing ↗</a>}
         {application && application !== listing && (
           <a href={application} aria-label={`Open application for ${opportunity.title} at ${opportunity.companyName}`}>Open application ↗</a>
@@ -311,14 +322,14 @@ function OpportunityCard({ opportunity, analysis, analysisDisabled, onAnalyze, s
           <button className="secondary" type="button" disabled={check === "checking"}
             aria-label={`Check application page for ${opportunity.title} at ${opportunity.companyName}`}
             onClick={checkApplicationPage}>
-            Check application page
+            <ActionIcon name="shield" /> Check page
           </button>
         )}
         <button className="primary analyze-button" type="button"
           aria-disabled={analysisDisabled} aria-describedby="profile-status analysis-availability"
           aria-label={`${analysis?.status === "error" ? "Retry analysis" : "Analyze relevance"} for ${opportunity.title} at ${opportunity.companyName}`}
           onClick={() => { if (!analysisDisabled) onAnalyze(); }}>
-          {analysis?.status === "error" ? "Retry analysis" : "Analyze relevance"}
+          <ActionIcon name="sparkles" /> {analysis?.status === "error" ? "Retry analysis" : "Analyze relevance"}
         </button>
       </div>
       <p className="analysis-status" role="status">
