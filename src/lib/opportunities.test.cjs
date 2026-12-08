@@ -789,3 +789,39 @@ test("provider retrieval limits concurrent requests and releases permits on fail
   assert.equal(results.filter(r => !r.ok).length, 1);
   assert.equal(results.filter(r => r.ok).length, 11);
 });
+
+test("Greenhouse dispatch normalizes public board listings and extracts deadlines", async (t) => {
+  const { retrieveProviderOpportunities } = require("./providers");
+  const mock = t.mock.method(globalThis, "fetch", async () => Response.json({ jobs: [{
+    id: 12345, title: "Data Intern", location: { name: "New York" },
+    content: "&lt;p&gt;Apply by January 12, 2027.&lt;/p&gt;",
+    absolute_url: "https://job-boards.greenhouse.io/example/jobs/12345",
+  }] }));
+  const result = await retrieveProviderOpportunities({ name: "Example", provider: "greenhouse", boardId: "example" });
+  assert.equal(mock.mock.calls[0].arguments[0], "https://boards-api.greenhouse.io/v1/boards/example/jobs?content=true");
+  assert.equal(result.ok, true);
+  const job = result.opportunities[0];
+  assert.equal(job.sourceProvider, "greenhouse");
+  assert.equal(job.sourceId, "12345");
+  assert.equal(job.location, "New York");
+  assert.equal(job.description, "Apply by January 12, 2027.");
+  assert.equal(job.deadlineEvidence.status, "explicit");
+  assert.equal(job.workplaceType, null);
+  assert.equal(job.listingCreatedAt, null);
+});
+
+test("Greenhouse verification accepts only trusted matching job URLs", async (t) => {
+  const mock = t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 200 }));
+  const job = createOpportunity({ sourceProvider: "greenhouse", sourceId: "12345", applicationUrl: "https://job-boards.greenhouse.io/example/jobs/12345" });
+  assert.equal((await verifyOpportunityAvailability(job)).status, "reachable");
+  for (const applicationUrl of [
+    "https://evil.example/jobs/12345",
+    "https://job-boards.greenhouse.io/example/jobs/12346",
+    "http://job-boards.greenhouse.io/example/jobs/12345",
+    "https://jobs.lever.co/example/jobs/12345",
+  ]) {
+    assert.equal((await verifyOpportunityAvailability({ ...job, applicationUrl })).status, "inconclusive");
+  }
+  assert.equal(mock.mock.calls.length, 1);
+  assert.equal(mock.mock.calls[0].arguments[1].redirect, "manual");
+});
