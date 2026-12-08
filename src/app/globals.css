@@ -218,3 +218,18 @@ body { background: #f4f7f8; }
   .discovery-sidebar > .mobile-control { grid-row: 1; }
   .discovery-sidebar .profile { margin-top: 0; }
 }
+
+/* Compact opportunity cards on phones without shrinking touch targets. */
+@media (max-width: 40rem) {
+  .discovery-workspace .opportunity { padding: .85rem; }
+  .discovery-workspace .card-heading { gap: .45rem; }
+  .discovery-workspace .card-heading > div:first-child { min-width: 0; flex: 1 1 100%; }
+  .discovery-workspace .card-tools { width: 100%; justify-content: space-between; }
+  .discovery-workspace .card-tools button { padding-inline: .65rem; }
+  .discovery-workspace .facts { margin-block: .65rem; gap: .35rem .8rem; }
+  .discovery-workspace .evidence { padding: .65rem; gap: .6rem; }
+  .discovery-workspace .evidence p { font-size: .85rem; }
+  .discovery-workspace .card-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem; }
+  .discovery-workspace .card-actions > * { min-width: 0; margin: 0; width: 100%; padding-inline: .4rem; text-align: center; font-size: .82rem; }
+  .discovery-workspace .card-actions > .analyze-button:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
