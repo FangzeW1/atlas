@@ -1,4 +1,4 @@
-import { inferEmployment, inferWorkplace } from "./classification";
+import { inferEmployment, inferWorkplace, normalizeEmployment, normalizeWorkplace } from "./classification";
 import type { Employer } from "./companies";
 import type { BoardResult } from "./providers";
 import type { Opportunity } from "./types";
@@ -10,6 +10,19 @@ function record(value: unknown): value is Record<string, unknown> {
 
 function string(value: unknown): string | null {
   return typeof value === "string" && value.trim() ? value.trim() : null;
+}
+
+function metadataClassification(metadata: unknown, names: string[], normalize: (value: string | null) => string | null): string | null {
+  if (!Array.isArray(metadata)) return null;
+  const values = new Set<string>();
+  for (const field of metadata) {
+    if (!record(field) || !names.includes(string(field.name)?.toLowerCase() ?? "")) continue;
+    for (const raw of Array.isArray(field.value) ? field.value : [field.value]) {
+      const value = normalize(string(raw));
+      if (value) values.add(value);
+    }
+  }
+  return values.size === 1 ? [...values][0] : null;
 }
 
 function plainText(html: string | null): string | null {
@@ -130,8 +143,8 @@ export async function retrieveGreenhouseOpportunities(employer: Employer): Promi
         companyName: employer.name, title: string(job.title)!,
         location: record(job.location) ? string(job.location.name) : null,
         additionalLocations: null, country: null,
-        employmentType: inferEmployment(string(job.title)!, description),
-        workplaceType: inferWorkplace(string(job.title)!, record(job.location) ? string(job.location.name) : null, description),
+        employmentType: metadataClassification(job.metadata, ["employment type", "job type", "employment status"], normalizeEmployment) ?? inferEmployment(string(job.title)!, description),
+        workplaceType: metadataClassification(job.metadata, ["workplace type", "work arrangement", "work model"], normalizeWorkplace) ?? inferWorkplace(string(job.title)!, record(job.location) ? string(job.location.name) : null, description),
         listingCreatedAt: null, description, deadlineEvidence: greenhousePublishedDeadline(job.application_deadline) ?? detectApplicationDeadline(description),
         sourceUrl, applicationUrl: sourceUrl,
       });
