@@ -2,7 +2,7 @@ export type OpportunityProvider = "lever" | "greenhouse" | "ashby";
 
 export type DeadlineEvidence =
   | { status: "explicit"; supportingText: string }
-  | { status: "rolling"; supportingText: string }
+  | { status: "priority" | "conditional" | "rolling" | "open-until-filled"; supportingText: string }
   | { status: "not-detected"; supportingText: null };
 
 export type Opportunity = {
@@ -30,6 +30,7 @@ export type OpportunityFilters = {
   workplaceType?: string;
   careerKeyword?: string;
   industry?: string;
+  deadline?: string;
 };
 
 export type AvailabilityVerification = {
