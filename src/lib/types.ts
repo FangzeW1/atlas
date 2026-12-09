@@ -10,6 +10,7 @@ export type Opportunity = {
   boardId: string;
   sourceId: string;
   companyName: string;
+  industry?: string;
   title: string;
   location: string | null;
   additionalLocations: string[] | null;
@@ -28,6 +29,7 @@ export type OpportunityFilters = {
   location?: string;
   workplaceType?: string;
   careerKeyword?: string;
+  industry?: string;
 };
 
 export type AvailabilityVerification = {
