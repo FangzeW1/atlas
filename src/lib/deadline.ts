@@ -6,7 +6,7 @@ const applicationRegex = /\b(?:application(?:s)?\s+(?:deadline|closing\s+date|cl
 const priorityRegex = /\b(?:priority\s+(?:application|consideration|review|submission)\s+(?:deadline|date)|(?:priority|first)\s+consideration\s+(?:by|until)|(?:apply|applications?\s+(?:received|submitted))\s+by.{0,60}\b(?:priority|first\s+consideration))\b/i;
 const conditionalRegex = /\b(?:may\s+close\s+(?:early|earlier)|clos(?:e|ing)\s+(?:early|earlier)|subject\s+to\s+early\s+closure)\b/i;
 const filledRegex = /\b(?:(?:position|posting|role|applications?|vacancy)\s+(?:(?:will\s+)?remain\s+)?open\s+until\s+filled|applications?\s+(?:accepted|reviewed)\s+until\s+(?:the\s+)?(?:position|role)\s+is\s+filled)\b/i;
-const rollingRegex = /\b(?:rolling\s+(?:applications?|admissions?|recruitment|basis)|applications?\s+(?:are\s+)?(?:accepted|reviewed|considered)\s+(?:on\s+)?(?:an?\s+)?(?:ongoing|rolling)\s+basis|applications?\s+(?:accepted|reviewed|considered)\s+continuously)\b/i;
+const rollingRegex = /\b(?:rolling\s+(?:applications?|admissions?|recruitment|basis)|applications?\s+(?:are\s+)?(?:accepted|reviewed|considered)\s+(?:on\s+)?(?:an?\s+)?(?:ongoing|rolling)\s+basis|applications?\s+(?:accepted|reviewed|considered)\s+continuously|applications?[^.!?\n]{0,100}\s+on\s+(?:an?\s+)?(?:ongoing|rolling)\s+basis)\b/i;
 
 function validDate(year: number, month: number, day: number): string | null {
   if (year < 2000 || year > 2099 || month < 1 || month > 12 || day < 1 || day > 31) return null;
