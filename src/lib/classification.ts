@@ -38,12 +38,13 @@ function workplaceCandidates(text: string, origin: "title" | "location"): Candid
   const aliases = "(?:fully\\s+remote|remote|hybrid|on[- ]?site|in[- ]person|in[- ]office)";
   const expression = new RegExp("(?:^|[(/,|–—-]\\s*)(" + aliases + ")(?=$|[\\s),/|–—-])", "gi");
   for (const match of text.matchAll(expression)) {
+    if (/\b(?:remote|hybrid)\s+(?:sensing|cloud)\b/i.test(text.slice(match.index, match.index + match[0].length + 25))) continue;
     const value = normalizeWorkplace(match[1]);
     if (value) candidates.push({ value, origin, supportingText: match[0].trim() });
   }
   // Only accept a standalone trailing workplace label, never Remote Sensing / Hybrid Cloud.
   const suffix = text.match(/(?:^|\s)(fully remote|remote|hybrid|on[- ]?site|in[- ]person|in[- ]office)\s*$/i);
-  if (suffix) {
+  if (suffix && !/\b(?:remote|hybrid)\s+(?:sensing|cloud)\b/i.test(text)) {
     const value = normalizeWorkplace(suffix[1]);
     if (value) candidates.push({ value, origin, supportingText: suffix[1] });
   }
