@@ -23,9 +23,10 @@ export function ApplicationDeadline({ evidence }: { evidence: DeadlineEvidence }
     evidence.status === "conditional" ? "Conditional deadline (may close early)" :
     evidence.status === "rolling" ? "Rolling applications" :
     evidence.status === "open-until-filled" ? "Open until filled" : "Application deadline";
-  const detail = date ? (date < new Date().toISOString().slice(0, 10) ? " · Past · " : " · ") + date :
+  const greenhouseTimestamp = evidence.supportingText?.startsWith("Greenhouse application_deadline (UTC): ") ?? false;
+  const detail = date ? (date < new Date().toISOString().slice(0, 10) ? " · Past · " : " · ") + date + (greenhouseTimestamp ? " (UTC date)" : "") :
     evidence.status === "explicit" || evidence.status === "priority" || evidence.status === "conditional" ? " · Date not fully specified" : "";
-  return <><p>{prefix + detail}</p><blockquote>{evidence.supportingText}</blockquote></>;
+  return <><p>{prefix + detail}</p><blockquote>{evidence.supportingText}</blockquote>{greenhouseTimestamp && <p className="muted">This is a source-published UTC closing instant. The employer may display a different local calendar date or close applications earlier.</p>}</>;
 }
 
 function displayLabel(value: string): string {
