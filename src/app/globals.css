@@ -306,3 +306,10 @@ body { background: #f4f7f8; }
   .discovery-workspace .card-actions > .analysis-toggle { grid-column: 2; order: 2; }
   .discovery-workspace .card-actions > .analyze-button:nth-child(odd) { grid-column: 1 / -1; }
 }
+
+@media (min-width: 40.001rem) {
+  .discovery-workspace .card-actions > .analyze-button { order: 2; }
+  .discovery-workspace .card-actions > .analysis-toggle { order: 1; margin-inline-start: auto; }
+  .discovery-workspace .card-actions:has(> .analysis-toggle) > .analyze-button { margin-inline-start: 0; }
+  .discovery-workspace .card-actions > .analysis-status { order: 3; }
+}
