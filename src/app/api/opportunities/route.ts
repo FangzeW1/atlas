@@ -1,4 +1,4 @@
-import { compareDeadlines } from "../../../lib/deadline";
+import { compareDeadlines, deadlineDate } from "../../../lib/deadline";
 import { EMPLOYERS } from "../../../lib/companies";
 import { retrieveDiscoveryBoard } from "../../../lib/discovery-boards";
 import { filterOpportunities } from "../../../lib/opportunities";
@@ -88,8 +88,20 @@ export async function GET(request: Request) {
     opportunities.sort((a, b) => compareDeadlines(a.deadlineEvidence, b.deadlineEvidence, today));
   }
 
+  // Measured from returned source evidence, never estimated from posting dates.
+  const deadlineStats = {
+    confirmedUpcoming: opportunities.filter(o => o.deadlineEvidence.status === "explicit" && (deadlineDate(o.deadlineEvidence) ?? "") >= today).length,
+    priority: opportunities.filter(o => o.deadlineEvidence.status === "priority").length,
+    conditional: opportunities.filter(o => o.deadlineEvidence.status === "conditional").length,
+    rolling: opportunities.filter(o => o.deadlineEvidence.status === "rolling" || o.deadlineEvidence.status === "open-until-filled").length,
+    noPublishedDeadline: opportunities.filter(o => o.deadlineEvidence.status === "not-detected").length,
+    incompleteDate: opportunities.filter(o => ["explicit", "priority", "conditional"].includes(o.deadlineEvidence.status) && !deadlineDate(o.deadlineEvidence)).length,
+    pastPublishedDate: opportunities.filter(o => !!deadlineDate(o.deadlineEvidence) && deadlineDate(o.deadlineEvidence)! < today).length,
+  };
+
   return Response.json({
     retrievedAt: new Date().toISOString(),
+    deadlineStats,
     totalCount: opportunities.length,
     retrievedCount: retrievedOpportunities.length,
     filteredCount: opportunities.length,
