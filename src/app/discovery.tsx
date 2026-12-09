@@ -298,7 +298,6 @@ function OpportunityCard({ opportunity, analysis, analysisDisabled, onAnalyze, s
 }) {
   const [expanded, setExpanded] = useState(true);
   const panelId = useId();
-  const toggle = useRef<HTMLButtonElement>(null);
   const [check, setCheck] = useState<AvailabilityVerification | "checking" | "error" | null>(null);
   const listing = httpsLink(opportunity.sourceUrl);
   const application = httpsLink(opportunity.applicationUrl);
@@ -374,7 +373,7 @@ function OpportunityCard({ opportunity, analysis, analysisDisabled, onAnalyze, s
           <ActionIcon name="sparkles" /> {analysis?.status === "error" ? "Retry analysis" : "Analyze relevance"}
         </button>
         {analysis?.status === "success" && (
-          <button ref={toggle} className="secondary analysis-toggle" type="button"
+          <button className="secondary analysis-toggle" type="button"
             aria-expanded={expanded} aria-controls={panelId} onClick={() => setExpanded(!expanded)}>
             {expanded ? "Hide analysis" : "Show analysis"}
           </button>
@@ -388,10 +387,6 @@ function OpportunityCard({ opportunity, analysis, analysisDisabled, onAnalyze, s
       {analysis?.status === "success" && (
         <div id={panelId} hidden={!expanded} className="analysis-disclosure">
           <AnalysisResult result={analysis.result} />
-          <button className="secondary analysis-toggle" type="button" onClick={() => {
-            setExpanded(false);
-            toggle.current?.focus();
-          }}>Hide analysis</button>
         </div>
       )}
     </article>
