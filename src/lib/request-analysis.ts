@@ -64,7 +64,7 @@ function isAnalysisResponse(value: unknown): value is OpportunityAnalysisRespons
     }
     excerpts.add(item.jobExcerpt);
   }
-  if (!["explicit", "rolling", "not-detected"].includes(String(deadlineEvidence.status)) ||
+  if (!["explicit", "priority", "conditional", "rolling", "open-until-filled", "not-detected"].includes(String(deadlineEvidence.status)) ||
       (deadlineEvidence.status === "not-detected"
         ? deadlineEvidence.supportingText !== null
         : !isText(deadlineEvidence.supportingText)) ||
