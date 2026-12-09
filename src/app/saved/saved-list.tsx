@@ -32,7 +32,7 @@ export function SavedList() {
                       <p className="employer">{item.employer}</p>
                       <h2>{item.title}</h2>
                     </div>
-                    <span className="source">Lever</span>
+                    <span className="source">{item.sourceProvider === "greenhouse" ? "Greenhouse" : item.sourceProvider === "ashby" ? "Ashby" : "Lever"}</span>
                   </div>
                   <p>{item.location ?? "Location unknown"}</p>
                   <p className="muted">Saved <time dateTime={item.savedAt}>{new Date(item.savedAt).toLocaleDateString()}</time></p>
