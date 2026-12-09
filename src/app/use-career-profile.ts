@@ -239,8 +239,11 @@ export function useCareerProfile() {
   const retry = useCallback(() => {
     if (active.current) {
       if (message.includes("another session") || message.includes("changed elsewhere") ||
-        message.includes("confirm your account") || message.includes("delete")) {
+        message.includes("delete")) {
         cancel();
+        void reload();
+      } else if (message.includes("confirm your account")) {
+        // Revalidate the session without discarding unsaved local edits.
         void reload();
       } else void flush.current();
     } else void reload();
