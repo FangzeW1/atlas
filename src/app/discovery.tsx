@@ -61,7 +61,7 @@ const fields = [
   string | readonly (readonly [value: string, label: string])[],
 ][];
 
-type Results = { employers: EmployerRetrievalStatus[]; opportunities: Opportunity[] };
+type Results = { employers: EmployerRetrievalStatus[]; opportunities: Opportunity[]; deadlineStats?: { confirmedUpcoming: number } };
 type SearchState =
   | { status: "loading" | "error" }
   | { status: "ready"; data: Results };
@@ -187,6 +187,9 @@ export function Discovery() {
     status = search.query
       ? "No opportunities match these filters on the boards that loaded."
       : "The boards that loaded returned no opportunities.";
+  }
+  if (state.status === "ready" && count && results?.deadlineStats) {
+    status += ` ${results.deadlineStats.confirmedUpcoming} have confirmed future application deadlines.`;
   }
   if (failed.length && !allFailed) status += " Some employer boards couldn’t be loaded.";
 
