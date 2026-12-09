@@ -1,6 +1,6 @@
 import type { OpportunityProvider } from "./types";
 
-export type EmployerIndustry = "Music and entertainment" | "Financial services" | "Cybersecurity" | "Business software" | "Commerce" | "Cloud infrastructure" | "Developer tools" | "Energy" | "Transportation and logistics";
+export type EmployerIndustry = "Music and entertainment" | "Financial services" | "Cybersecurity" | "Business software" | "Commerce" | "Cloud infrastructure" | "Developer tools" | "Energy" | "Transportation and logistics" | "Agriculture" | "Healthcare" | "Industrial manufacturing";
 
 export type Employer = {
   name: string;
@@ -24,4 +24,8 @@ export const EMPLOYERS = [
   { name: "Arrive Logistics", provider: "lever", boardId: "arrivelogistics", industry: "Transportation and logistics", recruitmentSource: "https://jobs.lever.co/arrivelogistics" },
   { name: "Thea Energy", provider: "lever", boardId: "thea.energy", industry: "Energy", recruitmentSource: "https://jobs.lever.co/thea.energy" },
   { name: "ISO New England", provider: "greenhouse", boardId: "isonewenglandinc", industry: "Energy", recruitmentSource: "https://job-boards.greenhouse.io/isonewenglandinc" },
+  { name: "Halter", provider: "ashby", boardId: "halter", industry: "Agriculture", recruitmentSource: "https://jobs.ashbyhq.com/halter" },
+  { name: "Form Energy", provider: "ashby", boardId: "formenergy", industry: "Energy", recruitmentSource: "https://jobs.ashbyhq.com/formenergy" },
+  { name: "Covera Health", provider: "ashby", boardId: "covera-health", industry: "Healthcare", recruitmentSource: "https://jobs.ashbyhq.com/covera-health" },
+  { name: "Avalanche", provider: "ashby", boardId: "avalanchefusion", industry: "Industrial manufacturing", recruitmentSource: "https://jobs.ashbyhq.com/avalanchefusion" },
 ] as const satisfies readonly Employer[];
