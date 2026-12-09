@@ -64,7 +64,7 @@ export function parseAnalysisRequest(value: unknown): AnalysisRequest | null {
   const rawSkills = value.profile.skills;
 
   if (
-    (sourceProvider !== "lever" && sourceProvider !== "greenhouse") ||
+    (sourceProvider !== "lever" && sourceProvider !== "greenhouse" && sourceProvider !== "ashby") ||
     !employer ||
     !sourceId ||
     !careerInterests ||
