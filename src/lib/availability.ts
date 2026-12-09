@@ -23,7 +23,7 @@ function isTrustedApplicationUrl(
     }
     if (provider === "greenhouse") {
       return ["boards.greenhouse.io", "job-boards.greenhouse.io"].includes(url.hostname) &&
-        /^\\d+$/.test(sourceId) && url.pathname.endsWith(`/jobs/${sourceId}`);
+        /^\d+$/.test(sourceId) && url.pathname.endsWith(`/jobs/${sourceId}`);
     }
     if (provider === "ashby") {
       // Ashby application links can use /<board>/<job-id>/application or /apply.
