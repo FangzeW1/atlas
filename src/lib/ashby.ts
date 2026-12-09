@@ -1,4 +1,4 @@
-import { normalizeEmployment, normalizeWorkplace } from "./classification";
+import { normalizeEmployment, normalizeWorkplace, inferEmployment, inferWorkplace } from "./classification";
 import type { Employer } from "./companies";
 import type { BoardResult } from "./providers";
 import type { Opportunity } from "./types";
@@ -62,8 +62,8 @@ export async function retrieveAshbyOpportunities(employer: Employer): Promise<Bo
         companyName: employer.name, title, location: string(job.location),
         additionalLocations: additionalLocations.length ? additionalLocations : null,
         country: address ? string(address.addressCountry) : null,
-        employmentType: normalizeEmployment(string(job.employmentType)),
-        workplaceType: normalizeWorkplace(string(job.workplaceType)),
+        employmentType: normalizeEmployment(string(job.employmentType)) ?? inferEmployment(title, description),
+        workplaceType: normalizeWorkplace(string(job.workplaceType)) ?? inferWorkplace(title, string(job.location), description),
         listingCreatedAt: string(job.publishedAt), description,
         deadlineEvidence: detectApplicationDeadline(description),
         sourceUrl, applicationUrl: trustedApplyUrl,
