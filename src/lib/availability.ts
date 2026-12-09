@@ -8,6 +8,7 @@ function isTrustedApplicationUrl(
   value: string | null,
   sourceId: string,
   provider: Opportunity["sourceProvider"],
+  boardId: string,
 ): value is string {
   if (!value) {
     return false;
@@ -28,7 +29,7 @@ function isTrustedApplicationUrl(
       // Ashby application links can use /<board>/<job-id>/application or /apply.
       // Require the exact listing ID and the official board host before fetching.
       return url.hostname === ASHBY_HOST && segments.length >= 2 &&
-        segments[1] === sourceId &&
+        segments[0] === boardId && segments[1] === sourceId &&
         (segments.length === 2 || (segments.length === 3 &&
           ["application", "apply"].includes(segments[2])));
     }
@@ -42,7 +43,7 @@ export async function verifyOpportunityAvailability(
   opportunity: Opportunity,
 ): Promise<AvailabilityVerification> {
   if (
-    !isTrustedApplicationUrl(opportunity.applicationUrl, opportunity.sourceId, opportunity.sourceProvider)
+    !isTrustedApplicationUrl(opportunity.applicationUrl, opportunity.sourceId, opportunity.sourceProvider, opportunity.boardId)
   ) {
     return { status: "inconclusive", checkedAt: new Date().toISOString() };
   }
