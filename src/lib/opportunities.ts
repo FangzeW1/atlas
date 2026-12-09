@@ -1,3 +1,4 @@
+import { matchesDeadlineFilter } from "./deadline";
 import { normalizeWorkplace, normalizeEmployment } from "./classification";
 import type { Opportunity, OpportunityFilters } from "./types";
 
@@ -35,13 +36,16 @@ export function filterOpportunities(
   const workplaceType = filters.workplaceType?.trim();
   const industry = filters.industry?.trim().toLowerCase();
   const careerKeyword = filters.careerKeyword?.trim();
+  const deadline = filters.deadline?.trim();
+  const today = new Date().toISOString().slice(0, 10);
 
-  if (!employmentType && !location && !workplaceType && !careerKeyword && !industry) {
+  if (!employmentType && !location && !workplaceType && !careerKeyword && !industry && !deadline) {
     return opportunities;
   }
 
   return opportunities.filter((opportunity) => {
     if (industry && opportunity.industry?.toLowerCase() !== industry) return false;
+    if (deadline && !matchesDeadlineFilter(opportunity.deadlineEvidence, deadline, today)) return false;
     if (
       employmentType &&
       !matchesEmploymentType(opportunity, employmentType)
