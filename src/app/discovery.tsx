@@ -289,27 +289,6 @@ function ActionIcon({ name }: { name: "bookmark" | "location" | "briefcase" | "b
   return <svg aria-hidden="true" className="action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]} /></svg>;
 }
 
-function CollapsibleAnalysis({ result }: { result: Extract<CardAnalysis, { status: "success" }>["result"] }) {
-  const [expanded, setExpanded] = useState(true);
-  const panelId = useId();
-  const toggle = useRef<HTMLButtonElement>(null);
-  return (
-    <div className="analysis-disclosure">
-      <button ref={toggle} className="secondary analysis-toggle" type="button"
-        aria-expanded={expanded} aria-controls={panelId} onClick={() => setExpanded(!expanded)}>
-        {expanded ? "Hide analysis" : "Show analysis"}
-      </button>
-      <div id={panelId} hidden={!expanded}>
-        <AnalysisResult result={result} />
-        <button className="secondary analysis-toggle" type="button" onClick={() => {
-          setExpanded(false);
-          toggle.current?.focus();
-        }}>Hide analysis</button>
-      </div>
-    </div>
-  );
-}
-
 function OpportunityCard({ opportunity, analysis, analysisDisabled, onAnalyze, saveAction }: {
   opportunity: Opportunity;
   analysis?: CardAnalysis;
@@ -317,6 +296,9 @@ function OpportunityCard({ opportunity, analysis, analysisDisabled, onAnalyze, s
   onAnalyze: () => void;
   saveAction: React.ReactNode;
 }) {
+  const [expanded, setExpanded] = useState(true);
+  const panelId = useId();
+  const toggle = useRef<HTMLButtonElement>(null);
   const [check, setCheck] = useState<AvailabilityVerification | "checking" | "error" | null>(null);
   const listing = httpsLink(opportunity.sourceUrl);
   const application = httpsLink(opportunity.applicationUrl);
@@ -388,16 +370,30 @@ function OpportunityCard({ opportunity, analysis, analysisDisabled, onAnalyze, s
         <button className="primary analyze-button" type="button"
           aria-disabled={analysisDisabled} aria-describedby="profile-status analysis-availability"
           aria-label={`${analysis?.status === "error" ? "Retry analysis" : "Analyze relevance"} for ${opportunity.title} at ${opportunity.companyName}`}
-          onClick={() => { if (!analysisDisabled) onAnalyze(); }}>
+          onClick={() => { if (!analysisDisabled) { setExpanded(true); onAnalyze(); } }}>
           <ActionIcon name="sparkles" /> {analysis?.status === "error" ? "Retry analysis" : "Analyze relevance"}
         </button>
+        {analysis?.status === "success" && (
+          <button ref={toggle} className="secondary analysis-toggle" type="button"
+            aria-expanded={expanded} aria-controls={panelId} onClick={() => setExpanded(!expanded)}>
+            {expanded ? "Hide analysis" : "Show analysis"}
+          </button>
+        )}
+        <p className="analysis-status" role="status">
+          {analysis?.status === "loading" && "Analyzing this listing…"}
+          {analysis?.status === "error" && analysis.message}
+          {analysis?.status === "success" && "Analysis ready."}
+        </p>
       </div>
-      <p className="analysis-status" role="status">
-        {analysis?.status === "loading" && "Analyzing this listing…"}
-        {analysis?.status === "error" && analysis.message}
-        {analysis?.status === "success" && "Analysis ready."}
-      </p>
-      {analysis?.status === "success" && <CollapsibleAnalysis result={analysis.result} />}
+      {analysis?.status === "success" && (
+        <div id={panelId} hidden={!expanded} className="analysis-disclosure">
+          <AnalysisResult result={analysis.result} />
+          <button className="secondary analysis-toggle" type="button" onClick={() => {
+            setExpanded(false);
+            toggle.current?.focus();
+          }}>Hide analysis</button>
+        </div>
+      )}
     </article>
   );
 }
