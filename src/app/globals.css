@@ -289,3 +289,9 @@ body { background: #f4f7f8; }
 @media (max-width: 40rem) {
   .results-heading .pagination-top { width: 100%; justify-items: center; }
 }
+
+/* Keep completed analysis available without occupying browsing space. */
+.analysis-disclosure { margin-top: .5rem; }
+.analysis-disclosure .analysis-toggle { min-height: 2.75rem; font-size: .875rem; }
+.analysis-disclosure .analysis-result { margin-top: .65rem; }
+.analysis-disclosure .analysis-result + .analysis-toggle { margin-top: .75rem; }
