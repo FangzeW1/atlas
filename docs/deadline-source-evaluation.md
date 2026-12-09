@@ -25,6 +25,21 @@ Six additional employers had accessible official Greenhouse board pages when che
 
 The counts above are snapshots of official public board pages, **not** counts of deadline-confirmed opportunities, nor claims that API retrieval succeeded. Real app retrieval and resulting deadline categories must still be checked after a local pull. Examples of genuinely published dates observed include the Data & Society New Futures Fellowship and specific Planet, Samsung Semiconductor, Edmentum and Submittable roles. Some Cell Signaling Technology internship descriptions say *applications reviewed by* a date; **review timing is not a guaranteed application closing date**, and the detector must not promote such statements to a confirmed deadline.
 
+## Greenhouse structured deadline breakthrough
+
+Greenhouse's official Job Board API documentation explicitly includes `application_deadline` on the **individual job** endpoint (`GET /v1/boards/{board_token}/jobs/{job_id}`), rather than guaranteeing it in the list endpoint. Their documentation says this is the next automatic unpublish instant when the employer elects to display a deadline. The field can therefore exist even when the job-description `content` has no application date. This is the highest-priority explanation for ATLAS's former undercount.
+
+- ATLAS now accepts a valid ISO 8601 UTC timestamp from an employer's published Greenhouse record, retaining the **exact field and UTC instant** as source evidence. The UTC calendar day is a sorting/filtering key and may differ from the employer-displayed local day; users must consult the actual job page for the employer's date/timezone.
+- The cached discovery path performs no more than **80 optional individual-job requests per verified selected board**, globally capped at four active detail calls. Successful per-job values (including no deadline) are cached for 60 minutes; 429, malformed responses, and network failures never erase a listing or fabricate a deadline.
+- The existing unmodified direct job lookup used by analysis/application-page verification is intentionally not upgraded to 80 job-detail calls.
+- This is **partial coverage** for boards with more than 80 postings. A possible future optimization is deterministic incremental rotation through additional jobs over successive cache refreshes with bounded per-minute budget. Do not describe unevaluated jobs as deadline-free.
+- A genuine source-side early-closure caveat should be shown separately from the scheduled UTC timestamp when supported by the particular listing; not all scheduled timestamps imply guaranteed acceptance through the closing instant.
+- Do not confuse the applicant-facing `application_deadline` with `updated_at`, `first_published`, an internship start date, or a background unpublish rule that has not been disclosed to applicants.
+
+Official references:
+- https://docs.greenhouse.io/job-board.html#retrieve-a-job
+- https://support.greenhouse.io/hc/en-us/articles/28141871338139-Automatically-publish-or-unpublish-a-job-post
+
 ## Source selection
 
 | Source | Verified published interface | Credentials / risk | Decision |
