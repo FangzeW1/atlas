@@ -13,7 +13,7 @@ export function normalizeEmployment(value: string | null): string | null {
   if (key === "intern" || key === "internship") return "Internship";
   if (key === "contract" || key === "contractor") return "Contract";
   if (key === "temporary") return "Temporary";
-  return value;
+  return null;
 }
 
 function unique(matches: string[]): string | null {
@@ -24,7 +24,7 @@ function unique(matches: string[]): string | null {
 export function inferWorkplace(title: string, location: string | null, description: string | null): string | null {
   const matches: string[] = [];
   for (const value of [title, location ?? ""]) {
-    for (const match of value.matchAll(/(?:^|[(/,|–—-]\s*)(remote|hybrid|on[- ]?site|in[- ]person|in[- ]office)(?=$|[\s),/|–—-])/gi)) {
+    for (const match of value.matchAll(/(?:^\s*(?=(?:remote|hybrid|on[- ]?site|in[- ]person|in[- ]office)\s*$)|[(/,|–—-]\s*)(remote|hybrid|on[- ]?site|in[- ]person|in[- ]office)(?=$|[\s),/|–—-])/gi)) {
       const normalized = normalizeWorkplace(match[1]);
       if (normalized) matches.push(normalized);
     }
@@ -32,7 +32,7 @@ export function inferWorkplace(title: string, location: string | null, descripti
     if (suffix) matches.push(normalizeWorkplace(suffix[1])!);
   }
   if (matches.length) return unique(matches);
-  for (const match of (description ?? "").matchAll(/\b(?:this (?:role|position|job) is|workplace type\s*:|work arrangement\s*:|work location\s*:)\s*(?:a\s+)?(fully remote|remote|hybrid|on[- ]?site|in[- ]person|in[- ]office)\b(?!\s+(?:eligible|optional|or|and|depending))/gi)) {
+  for (const match of (description ?? "").matchAll(/\b(?:this (?:role|position|job) is|workplace type\s*:|work arrangement\s*:|work location\s*:)\s*(?:a\s+)?(fully remote|remote|hybrid|on[- ]?site|in[- ]person|in[- ]office)\b(?!\s+(?:eligible|optional|or|and|depending|possible|if|subject|may|when|available))/gi)) {
     const normalized = normalizeWorkplace(match[1]);
     if (normalized) matches.push(normalized);
   }
@@ -41,7 +41,7 @@ export function inferWorkplace(title: string, location: string | null, descripti
 
 export function inferEmployment(title: string, description: string | null): string | null {
   const matches: string[] = [];
-  if (/\b(?:intern|internship)\b/i.test(title)) matches.push("Internship");
+  if (/\b(?:intern|internship)\b/i.test(title) && !/\b(?:intern|internship)\s+(?:program|coordinator|manager|recruiter|recruitment|supervisor)\b/i.test(title)) matches.push("Internship");
   for (const match of title.matchAll(/\b(full[- ]time|part[- ]time|temporary)\b/gi)) {
     const normalized = normalizeEmployment(match[1]);
     if (normalized) matches.push(normalized);
