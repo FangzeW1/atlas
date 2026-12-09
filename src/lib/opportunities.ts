@@ -33,13 +33,15 @@ export function filterOpportunities(
   const employmentType = filters.employmentType?.trim();
   const location = filters.location?.trim();
   const workplaceType = filters.workplaceType?.trim();
+  const industry = filters.industry?.trim().toLowerCase();
   const careerKeyword = filters.careerKeyword?.trim();
 
-  if (!employmentType && !location && !workplaceType && !careerKeyword) {
+  if (!employmentType && !location && !workplaceType && !careerKeyword && !industry) {
     return opportunities;
   }
 
   return opportunities.filter((opportunity) => {
+    if (industry && opportunity.industry?.toLowerCase() !== industry) return false;
     if (
       employmentType &&
       !matchesEmploymentType(opportunity, employmentType)
