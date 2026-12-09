@@ -10,6 +10,21 @@ Research checked: 2026-12-09. This is an implementation decision record, **not**
 - Dates without a published year remain evidence but are **not** converted into an assumed calendar year. A numeric MM/DD/YYYY date is treated as US-style; any future non-US provider will need source-specific locale parsing.
 - The count of *actual* deadline-bearing jobs after this patch is **not yet measured** on a runtime with live providers. Do not claim the 100-opportunity goal has been met.
 
+## Verified expansion through existing Greenhouse integration
+
+Six additional employers had accessible official Greenhouse board pages when checked on 2026-12-09. Their boards are integrated through the existing registered-board adapter, without a new API key or web crawler:
+
+| Employer | Sector | Official board | Public board vacancies at research time |
+| --- | --- | --- | ---: |
+| Data & Society | Nonprofit research / fellowships | https://job-boards.greenhouse.io/datasocietyresearchinstitute | 1 |
+| Cell Signaling Technology | Life sciences / internship and engineering | https://job-boards.greenhouse.io/cellsignalingtechnology79 | 19 |
+| Edmentum | Education technology | https://job-boards.greenhouse.io/edmentum | 40 |
+| Planet | Earth observation and geospatial technology | https://job-boards.greenhouse.io/planetlabs | 113 |
+| Samsung Semiconductor | Semiconductor research and engineering | https://job-boards.greenhouse.io/samsungsemiconductor | 71 |
+| Submittable | Social-impact software | https://job-boards.greenhouse.io/submittable | 9 |
+
+The counts above are snapshots of official public board pages, **not** counts of deadline-confirmed opportunities, nor claims that API retrieval succeeded. Real app retrieval and resulting deadline categories must still be checked after a local pull. Examples of genuinely published dates observed include the Data & Society New Futures Fellowship and specific Planet, Samsung Semiconductor, Edmentum and Submittable roles. Some Cell Signaling Technology internship descriptions say *applications reviewed by* a date; **review timing is not a guaranteed application closing date**, and the detector must not promote such statements to a confirmed deadline.
+
 ## Source selection
 
 | Source | Verified published interface | Credentials / risk | Decision |
