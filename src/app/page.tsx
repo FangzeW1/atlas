@@ -13,8 +13,8 @@ export default function Home() {
       </header>
       <main id="main" className="shell discovery-shell" tabIndex={-1}>
         <div className="intro">
-          <h1>Discover beyond the obvious.</h1>
-          <p>Explore overlooked career opportunities directly from employers, verify application details, and discover how each role aligns with your career goals.</p>
+          <h1>Discover where your skills belong.</h1>
+          <p>Explore career opportunities across industries, discover employers directly, and understand how their work aligns with your skills and interests.</p>
         </div>
         <Discovery />
       </main>
