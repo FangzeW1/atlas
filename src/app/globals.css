@@ -295,3 +295,14 @@ body { background: #f4f7f8; }
 .analysis-disclosure .analysis-toggle { min-height: 2.75rem; font-size: .875rem; }
 .analysis-disclosure .analysis-result { margin-top: .65rem; }
 .analysis-disclosure .analysis-result + .analysis-toggle { margin-top: .75rem; }
+
+/* Keep the disclosure beside Analyze on desktop and beside status on phones. */
+.discovery-workspace .card-actions > .analysis-status { flex: 0 0 100%; margin: 0; font-size: .92rem; }
+.discovery-workspace .card-actions > .analysis-status:empty { display: none; }
+.discovery-workspace .card-actions > .analysis-toggle { min-height: 2.75rem; }
+@media (max-width: 40rem) {
+  .discovery-workspace .card-actions > .analysis-status { grid-column: 1 / -1; text-align: start; }
+  .discovery-workspace .card-actions:has(> .analysis-toggle) > .analysis-status { grid-column: 1; grid-row: auto; order: 1; align-self: center; }
+  .discovery-workspace .card-actions > .analysis-toggle { grid-column: 2; order: 2; }
+  .discovery-workspace .card-actions > .analyze-button:nth-child(odd) { grid-column: 1 / -1; }
+}
