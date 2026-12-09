@@ -889,7 +889,7 @@ test("Ashby dispatch retains listed jobs, normalizes fields, and excludes unlist
   assert.deepEqual(filterOpportunities([{ ...result.opportunities[0], industry: "Agriculture" }], { industry: "Energy" }), []);
 });
 
-test("Ashby rejects mismatched board URLs and invalid application destinations", async (t) => {
+test("Ashby rejects mismatched board URLs but safely omits invalid application links", async (t) => {
   const id = "a1b2c3d4-1234-4abc-9def-123456789abc";
   const sourceUrl = `https://jobs.ashbyhq.com/halter/${id}`;
   const employer = { name: "Halter", provider: "ashby", boardId: "halter" };
@@ -900,7 +900,11 @@ test("Ashby rejects mismatched board URLs and invalid application destinations",
   mock.mock.mockImplementation(async () => Response.json({ jobs: [
     { isListed: true, title: "Engineer", jobUrl: sourceUrl, applyUrl: "https://attacker.example/apply" },
   ] }));
-  assert.equal((await retrieveAshbyOpportunities(employer)).ok, false);
+  const safe = await retrieveAshbyOpportunities(employer);
+  assert.equal(safe.ok, true);
+  assert.equal(safe.opportunities.length, 1);
+  assert.equal(safe.opportunities[0].applicationUrl, null);
+  assert.equal(safe.opportunities[0].sourceUrl, sourceUrl);
   mock.mock.mockImplementation(async () => Response.json({ jobs: [
     { isListed: false, title: "Not public", jobUrl: sourceUrl },
   ] }));
@@ -917,6 +921,7 @@ test("Ashby application verification is limited to trusted matching listing URLs
   for (const url of [
     "https://attacker.example/halter/" + id, "http://jobs.ashbyhq.com/halter/" + id,
     "https://jobs.ashbyhq.com/halter/different/application",
+    "https://jobs.ashbyhq.com/otherboard/" + id + "/application",
     "https://jobs.ashbyhq.com/halter/" + id + "/application/other",
     "https://jobs.ashbyhq.com/halter/" + id + "@attacker.example/application",
   ]) {
