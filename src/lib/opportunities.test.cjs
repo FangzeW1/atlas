@@ -941,3 +941,55 @@ test("analysis request parser allows registered Ashby provider but not arbitrary
     sourceProvider: "unknown", employer: "Halter", sourceId: "id", profile: validProfile(),
   }), null);
 });
+
+test("analysis retries invalid model evidence once before accepting validated excerpts", async (t) => {
+  configureGroq(t);
+  const logs = captureErrors(t);
+  const calls = [];
+  const invalid = validAnalysis();
+  invalid.qualificationAssessments[0].jobExcerpt = "invented evidence";
+  const responses = [invalid, validAnalysis()];
+  t.mock.method(globalThis, "fetch", async (_url, options) => {
+    calls.push(JSON.parse(options.body));
+    return Response.json({ choices: [{
+      message: { content: JSON.stringify(responses.shift()) },
+      finish_reason: "stop",
+    }] });
+  });
+  const result = await analyzeOpportunity(
+    createOpportunity({ description: "SQL required. Experience with AWS preferred" }), validProfile(),
+  );
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.analysis.supportingExcerpts,
+    ["SQL required", "Experience with AWS preferred"]);
+  assert.equal(calls.length, 2);
+  assert.match(calls[1].messages[0].content, /Correct the previous attempt/);
+  assert.deepEqual(logs, [[
+    "[opportunity-analysis] Invalid Groq model output",
+    { category: "job-excerpt-not-found",
+      field: "qualificationAssessments.jobExcerpt", finishReason: "stop" },
+  ]]);
+});
+
+test("client analysis response accepts Ashby only with matching trusted listing identity", async (t) => {
+  const { requestAnalysis } = require("./request-analysis");
+  const sourceId = "a1b2c3d4-1234-4abc-9def-123456789abc";
+  const opportunity = { sourceProvider: "ashby", companyName: "Halter", sourceId };
+  const response = {
+    opportunity: { sourceProvider: "ashby", employer: "Halter", sourceId, title: "Data Intern" },
+    deadlineEvidence: { status: "not-detected", supportingText: null },
+    availabilityVerification: { status: "inconclusive", checkedAt: "2026-12-09T18:00:00.000Z" },
+    analysis: { ...validAnalysis(),
+      supportingExcerpts: ["SQL required", "Experience with AWS preferred"] },
+  };
+  const mock = t.mock.method(globalThis, "fetch", async () => Response.json(response));
+  const accepted = await requestAnalysis(opportunity, "{}");
+  assert.equal(accepted.status, "success");
+  assert.equal(accepted.result.opportunity.sourceProvider, "ashby");
+  mock.mock.mockImplementation(async () => Response.json({
+    ...response, opportunity: { ...response.opportunity, sourceProvider: "lever" },
+  }));
+  const rejected = await requestAnalysis(opportunity, "{}");
+  assert.equal(rejected.status, "error");
+  assert.match(rejected.message, /didn.t match this listing/);
+});
