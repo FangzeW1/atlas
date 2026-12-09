@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import type {
   AvailabilityVerification,
@@ -289,6 +289,27 @@ function ActionIcon({ name }: { name: "bookmark" | "location" | "briefcase" | "b
   return <svg aria-hidden="true" className="action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]} /></svg>;
 }
 
+function CollapsibleAnalysis({ result }: { result: Extract<CardAnalysis, { status: "success" }>["result"] }) {
+  const [expanded, setExpanded] = useState(true);
+  const panelId = useId();
+  const toggle = useRef<HTMLButtonElement>(null);
+  return (
+    <div className="analysis-disclosure">
+      <button ref={toggle} className="secondary analysis-toggle" type="button"
+        aria-expanded={expanded} aria-controls={panelId} onClick={() => setExpanded(!expanded)}>
+        {expanded ? "Hide analysis" : "Show analysis"}
+      </button>
+      <div id={panelId} hidden={!expanded}>
+        <AnalysisResult result={result} />
+        <button className="secondary analysis-toggle" type="button" onClick={() => {
+          setExpanded(false);
+          toggle.current?.focus();
+        }}>Hide analysis</button>
+      </div>
+    </div>
+  );
+}
+
 function OpportunityCard({ opportunity, analysis, analysisDisabled, onAnalyze, saveAction }: {
   opportunity: Opportunity;
   analysis?: CardAnalysis;
@@ -376,7 +397,7 @@ function OpportunityCard({ opportunity, analysis, analysisDisabled, onAnalyze, s
         {analysis?.status === "error" && analysis.message}
         {analysis?.status === "success" && "Analysis ready."}
       </p>
-      {analysis?.status === "success" && <AnalysisResult result={analysis.result} />}
+      {analysis?.status === "success" && <CollapsibleAnalysis result={analysis.result} />}
     </article>
   );
 }
