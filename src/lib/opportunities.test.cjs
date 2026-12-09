@@ -287,12 +287,11 @@ test("analysis rejects malformed Groq JSON", async (t) => {
     validProfile(),
   );
   assert.deepEqual(result, { ok: false, reason: "invalid-model-output" });
-  assert.deepEqual(logs, [
-    [
-      "[opportunity-analysis] Invalid Groq model output",
-      { category: "invalid-analysis-json", finishReason: "length" },
-    ],
-  ]);
+  const expected = [
+    "[opportunity-analysis] Invalid Groq model output",
+    { category: "invalid-analysis-json", finishReason: "length" },
+  ];
+  assert.deepEqual(logs, [expected, expected]);
 });
 
 test("analysis rejects unsupported application status and compatibility scores", () => {
@@ -342,16 +341,15 @@ test("analysis rejects evidence that is not in the original job description", as
     validProfile(),
   );
   assert.deepEqual(result, { ok: false, reason: "invalid-model-output" });
-  assert.deepEqual(logs, [
-    [
-      "[opportunity-analysis] Invalid Groq model output",
-      {
-        category: "job-excerpt-not-found",
-        field: "qualificationAssessments.jobExcerpt",
-        finishReason: "stop",
-      },
-    ],
-  ]);
+  const expected = [
+    "[opportunity-analysis] Invalid Groq model output",
+    {
+      category: "job-excerpt-not-found",
+      field: "qualificationAssessments.jobExcerpt",
+      finishReason: "stop",
+    },
+  ];
+  assert.deepEqual(logs, [expected, expected]);
 });
 
 test("analysis logs fixed categories and fields for schema and evidence failures", async (t) => {
@@ -445,16 +443,15 @@ test("analysis logs fixed categories and fields for schema and evidence failures
         ok: false,
         reason: "invalid-model-output",
       });
-      assert.deepEqual(logs.splice(0), [
-        [
-          "[opportunity-analysis] Invalid Groq model output",
-          {
-            category,
-            ...(field === undefined ? {} : { field }),
-            finishReason: "stop",
-          },
-        ],
-      ]);
+      const expected = [
+        "[opportunity-analysis] Invalid Groq model output",
+        {
+          category,
+          ...(field === undefined ? {} : { field }),
+          finishReason: "stop",
+        },
+      ];
+      assert.deepEqual(logs.splice(0), [expected, expected]);
     });
   }
 });
@@ -528,14 +525,14 @@ test("analysis replaces unrecognized Groq diagnostic fields with unknown", async
       },
       { status: 400 },
     ),
-    Response.json({
+    ...Array.from({ length: 2 }, () => Response.json({
       choices: [
         {
           finish_reason: "stop plus private interest",
           message: { content: "raw model output" },
         },
       ],
-    }),
+    })),
   ];
   t.mock.method(globalThis, "fetch", async () => {
     const response = responses.shift();
@@ -559,6 +556,10 @@ test("analysis replaces unrecognized Groq diagnostic fields with unknown", async
     [
       "[opportunity-analysis] Groq HTTP error",
       { status: 400, code: "unknown", type: "unknown" },
+    ],
+    [
+      "[opportunity-analysis] Invalid Groq model output",
+      { category: "invalid-analysis-json", finishReason: "unknown" },
     ],
     [
       "[opportunity-analysis] Invalid Groq model output",
