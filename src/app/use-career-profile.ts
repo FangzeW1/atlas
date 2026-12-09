@@ -63,6 +63,7 @@ export function useCareerProfile() {
   const flush = useRef<() => Promise<void>>(async () => {});
   const failed = useRef(false);
   const temporary = useRef(false);
+  const paused = useRef(false);
 
   const cancel = useCallback(() => {
     generation.current++;
@@ -74,11 +75,13 @@ export function useCareerProfile() {
     writing.current = null;
     active.current = null;
     failed.current = false;
+    paused.current = false;
   }, []);
 
   const reload = useCallback(async () => {
     const previous = active.current;
     const controller = new AbortController();
+    let profileController: AbortController | null = null;
     read.current?.abort();
     read.current = controller;
     const sequence = generation.current;
@@ -89,7 +92,18 @@ export function useCareerProfile() {
     try {
       const user = await getUser(controller.signal);
       if (controller.signal.aborted || generation.current !== sequence) return;
-      if (previous && user?.id === previous.userId) return;
+      if (previous && user?.id === previous.userId) {
+        if (paused.current) {
+          paused.current = false;
+          setMode("ready");
+          setMessage("");
+          if (previous.modified !== previous.persisted) {
+            if (timer.current) clearTimeout(timer.current);
+            timer.current = setTimeout(() => void flush.current(), 1_000);
+          }
+        }
+        return;
+      }
       // Rechecking a signed-out visitor must not erase their in-memory draft.
       if (!user && temporary.current && !previous) {
         setMode("temporary");
@@ -107,6 +121,7 @@ export function useCareerProfile() {
         return;
       }
       const nextController = new AbortController();
+      profileController = nextController;
       read.current = nextController;
       const nextGeneration = generation.current;
       setMode("loading");
@@ -128,8 +143,13 @@ export function useCareerProfile() {
       setDraft(next);
       setMode("ready");
     } catch {
-      if (controller.signal.aborted || !mounted.current) return;
+      if ((profileController ? profileController.signal.aborted : controller.signal.aborted) || !mounted.current) return;
       if (previous && active.current === previous) {
+        paused.current = true;
+        if (timer.current) clearTimeout(timer.current);
+        timer.current = null;
+        writing.current?.abort();
+        writing.current = null;
         setMode("error");
         setMessage("Could not confirm your account. Editing is paused until retry.");
         return;
@@ -141,7 +161,7 @@ export function useCareerProfile() {
 
   const save = useCallback(async () => {
     const record = active.current;
-    if (!record || record.deleting || record.modified === record.persisted || writing.current) return;
+    if (!record || record.deleting || paused.current || record.modified === record.persisted || writing.current) return;
     failed.current = false;
     if (!validForSaving(record.draft)) {
       setMode("error");
@@ -202,7 +222,7 @@ export function useCareerProfile() {
   const change = useCallback((next: ProfileDraft) => {
     const record = active.current;
     if (record) {
-      if (record.deleting || mode === "error" && (message.includes("another session") || message.includes("changed elsewhere") || message.includes("confirm your account"))) return;
+      if (record.deleting || paused.current || mode === "error" && (message.includes("another session") || message.includes("changed elsewhere") || message.includes("confirm your account"))) return;
       record.draft = next;
       record.modified++;
       failed.current = false;
@@ -228,7 +248,7 @@ export function useCareerProfile() {
 
   const remove = useCallback(async () => {
     const record = active.current;
-    if (!record || record.deleting || writing.current ||
+    if (!record || record.deleting || writing.current || paused.current ||
       message.includes("another session") || message.includes("changed elsewhere") ||
       message.includes("confirm your account")) return;
     if (!window.confirm("Delete your permanent career profile? This cannot be undone.")) return;
