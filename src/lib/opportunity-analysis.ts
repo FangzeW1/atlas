@@ -436,7 +436,7 @@ function createSystemPrompt(): string {
     "Write requirement and strength labels as short sentence-case noun phrases (for example, Behavioral interviewing experience), not copied sentences or second-person statements. Preserve acronyms and proper names. Separate independently assessable skills even within one sentence, using distinct exact excerpts. Do not treat aspirational candidate descriptions as mandatory unless explicitly required.",
     "Use plain language addressed to the reader. For partial matches, explain the concrete transferable skill and what remains unestablished. For unknown qualifications, briefly identify the missing information when useful; avoid repetitive boilerplate and do not invent gaps. Keep career alignment focused on interests rather than qualification evidence.",
     "Supported requires direct profile evidence for the full qualification; partial means specific profile evidence covers only part of the qualification. A related interest or loosely related experience is not a supported match. Unknown means profile information is insufficient, not that the candidate lacks the qualification; use null profileExcerpt. Potential-mismatch requires explicit profile evidence contradicting the stated qualification; never infer a mismatch from silence.",
-    "For supported, partial, and potential-mismatch use a short exact profileExcerpt from skills, experience, or education. Never use careerInterests as qualification evidence. Every qualification must quote a short verbatim jobExcerpt from the listing. Preserve original whitespace and punctuation inside excerpts.",
+    "For supported, partial, and potential-mismatch use a short exact profileExcerpt from skills, experience, or education. Never use careerInterests as qualification evidence. Every qualification must quote a short verbatim jobExcerpt from the listing. Preserve original whitespace, capitalization and punctuation inside excerpts. Never join separate skills or non-contiguous text into a single excerpt. Use shorter exact substrings when possible.",
     "Use otherDemonstratedStrengths for genuinely relevant skills or experience evidenced by short verbatim excerpts from both sources, but not already included among qualification assessments. Use an array of {item, profileExcerpt, jobExcerpt}. Omit uncertain matches.",
     "Return only one JSON object with exactly these fields:",
     "careerAlignmentExplanation (string), qualificationAssessments (array of {requirement, classification, status, jobExcerpt, profileExcerpt, explanation}), otherDemonstratedStrengths (array of {item, profileExcerpt, jobExcerpt}), importantUncertainties (string array).",
@@ -454,7 +454,26 @@ export async function analyzeOpportunity(
     return { ok: false, reason: "missing-configuration" };
   }
 
-  const systemPrompt = createSystemPrompt();
+  const signal = AbortSignal.timeout(GROQ_TIMEOUT_MS);
+  let feedback = "";
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (signal.aborted) return { ok: false, reason: "timeout" };
+    const result = await requestAnalysis(opportunity, profile, apiKey, model, signal, feedback);
+    if (result.ok || result.reason !== "invalid-model-output" || attempt === 1) return result;
+    feedback = result.feedback ?? "Return a complete valid JSON object matching the requested schema.";
+  }
+  return { ok: false, reason: "invalid-model-output" };
+}
+
+async function requestAnalysis(
+  opportunity: Opportunity,
+  profile: TemporaryCareerProfile,
+  apiKey: string,
+  model: string,
+  signal: AbortSignal,
+  feedback: string,
+): Promise<AnalysisResult & { feedback?: string }> {
+  const systemPrompt = createSystemPrompt() + (feedback ? ` Correct the previous attempt: ${feedback} Prefer fewer entries over uncertain evidence.` : "");
   const userPrompt = JSON.stringify({
     profile,
     opportunity: {
@@ -473,7 +492,7 @@ export async function analyzeOpportunity(
         Authorization: `Bearer ${apiKey}`,
         "Content-Type": "application/json",
       },
-      signal: AbortSignal.timeout(GROQ_TIMEOUT_MS),
+      signal,
       body: JSON.stringify({
         model,
         temperature: 0.1,
@@ -563,7 +582,7 @@ export async function analyzeOpportunity(
   );
   if ("category" in analysis) {
     logInvalidModelOutput(analysis, firstChoice);
-    return { ok: false, reason: "invalid-model-output" };
+    return { ok: false, reason: "invalid-model-output", feedback: `${analysis.category}${analysis.field ? ` in ${analysis.field}` : ""}. Copy exact contiguous excerpts from the original source, use null only for unknown qualification evidence, and omit entries that cannot be supported.` };
   }
 
   return { ok: true, analysis };
