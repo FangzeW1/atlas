@@ -67,6 +67,10 @@ export function detectApplicationDeadline(description: string | null): DeadlineE
 
 export function deadlineDate(evidence: DeadlineEvidence): string | null {
   if (evidence.status !== "explicit" && evidence.status !== "priority" && evidence.status !== "conditional") return null;
+  // Greenhouse publishes an exact UTC closing instant, not a local calendar date.
+  // Use its UTC date for ordering while preserving the original timestamp in the evidence.
+  const official = /^Greenhouse application_deadline \(UTC\): (20\d{2}-\d{2}-\d{2})T/.exec(evidence.supportingText);
+  if (official) return official[1];
   return matchingDates(evidence.supportingText).find(m => m.date)?.date ?? null;
 }
 
