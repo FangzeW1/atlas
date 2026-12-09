@@ -19,6 +19,7 @@ require.extensions[".ts"] = (module, filename) => {
 const { verifyOpportunityAvailability } = require("./availability");
 const { detectApplicationDeadline, deadlineDate, compareDeadlines } = require("./deadline");
 const { retrieveLeverOpportunities } = require("./lever");
+const { retrieveAshbyOpportunities } = require("./ashby");
 const { filterOpportunities } = require("./opportunities");
 const {
   analyzeOpportunity,
@@ -680,14 +681,14 @@ test("discovery shares successful boards across filters and retries a failed boa
   const duetti = "https://api.lever.co/v0/postings/duetti?mode=json";
   const syntax = "https://api.lever.co/v0/postings/syntax?mode=json";
   const { EMPLOYERS } = require("./companies");
-  const boards = EMPLOYERS.map(e => e.provider === "greenhouse" ? `https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(e.boardId)}/jobs?content=true` : `https://api.lever.co/v0/postings/${encodeURIComponent(e.boardId)}?mode=json`);
+  const boards = EMPLOYERS.map(e => e.provider === "greenhouse" ? `https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(e.boardId)}/jobs?content=true` : e.provider === "ashby" ? `https://api.ashbyhq.com/posting-api/job-board/${encodeURIComponent(e.boardId)}` : `https://api.lever.co/v0/postings/${encodeURIComponent(e.boardId)}?mode=json`);
   const calls = [];
   const firstDuetti = Promise.withResolvers();
   let duettiAttempts = 0;
   context.mock.method(globalThis, "fetch", async (url) => {
     calls.push(url);
     if (url === duetti && ++duettiAttempts === 1) return firstDuetti.promise;
-    if (url !== duetti && url !== syntax) return Response.json(url.includes("boards-api.greenhouse.io") ? { jobs: [] } : []);
+    if (url !== duetti && url !== syntax) return Response.json(url.includes("boards-api.greenhouse.io") || url.includes("api.ashbyhq.com") ? { jobs: [] } : []);
     const posting = url === syntax
       ? { id: "support", text: "IT Support", workplaceType: "on-site" }
       : { id: "intern", text: "Security Intern", workplaceType: "hybrid" };
@@ -854,4 +855,83 @@ test("unified assessments enforce distinct qualifications and exact evidence", (
   assert.equal(mutate(a => { a.qualificationAssessments[0].explanation = "Applications are open."; }), null);
   assert.equal(mutate(a => { a.otherDemonstratedStrengths.push({item: "This is a 90% match", profileExcerpt: "SQL", jobExcerpt: "Python required"}); }), null);
   assert.equal(mutate(a => { a.qualificationAssessments[0].profileExcerpt = "SQL"; }, "SQL required. Experience with AWS preferred." )?.qualificationAssessments[0].status, "supported");
+});
+
+test("Ashby dispatch retains listed jobs, normalizes fields, and excludes unlisted jobs", async (t) => {
+  const { retrieveProviderOpportunities } = require("./providers");
+  const id = "a1b2c3d4-1234-4abc-9def-123456789abc";
+  const sourceUrl = `https://jobs.ashbyhq.com/halter/${id}`;
+  const applyUrl = sourceUrl + "/application";
+  const mock = t.mock.method(globalThis, "fetch", async () => Response.json({ apiVersion: "1", jobs: [
+    { isListed: true, title: "Agricultural Data Intern", jobUrl: sourceUrl,
+      applyUrl, location: "New York", secondaryLocations: [{ location: "Remote" }],
+      workplaceType: "Hybrid", employmentType: "Intern", publishedAt: "2026-12-01T10:00:00Z",
+      descriptionPlain: "Analyze soil data. Apply by January 12, 2027.",
+      address: { postalAddress: { addressCountry: "USA" } } },
+    { isListed: false, title: "Hidden", jobUrl: `https://jobs.ashbyhq.com/halter/hidden` },
+  ] }));
+  const result = await retrieveProviderOpportunities({ name: "Halter", provider: "ashby", boardId: "halter" });
+  assert.equal(mock.mock.calls[0].arguments[0], "https://api.ashbyhq.com/posting-api/job-board/halter");
+  assert.equal(mock.mock.calls[0].arguments[1].redirect, "error");
+  assert.equal(result.ok, true);
+  assert.equal(result.opportunities.length, 1);
+  assert.deepEqual(result.opportunities[0], {
+    sourceProvider: "ashby", boardId: "halter", sourceId: id,
+    companyName: "Halter", title: "Agricultural Data Intern", location: "New York",
+    additionalLocations: ["Remote"], country: "USA", employmentType: "Internship",
+    workplaceType: "hybrid", listingCreatedAt: "2026-12-01T10:00:00Z",
+    description: "Analyze soil data. Apply by January 12, 2027.",
+    deadlineEvidence: { status: "explicit", supportingText: "Apply by January 12, 2027." },
+    sourceUrl, applicationUrl: applyUrl,
+  });
+  assert.deepEqual(filterOpportunities([{ ...result.opportunities[0], industry: "Agriculture" }], { industry: "agriculture" }).map(j => j.sourceId), [id]);
+  assert.deepEqual(filterOpportunities([{ ...result.opportunities[0], industry: "Agriculture" }], { industry: "Energy" }), []);
+});
+
+test("Ashby rejects mismatched board URLs and invalid application destinations", async (t) => {
+  const id = "a1b2c3d4-1234-4abc-9def-123456789abc";
+  const sourceUrl = `https://jobs.ashbyhq.com/halter/${id}`;
+  const employer = { name: "Halter", provider: "ashby", boardId: "halter" };
+  const mock = t.mock.method(globalThis, "fetch", async () => Response.json({ jobs: [
+    { isListed: true, title: "Engineer", jobUrl: "https://jobs.ashbyhq.com/different/" + id },
+  ] }));
+  assert.equal((await retrieveAshbyOpportunities(employer)).ok, false);
+  mock.mock.mockImplementation(async () => Response.json({ jobs: [
+    { isListed: true, title: "Engineer", jobUrl: sourceUrl, applyUrl: "https://attacker.example/apply" },
+  ] }));
+  assert.equal((await retrieveAshbyOpportunities(employer)).ok, false);
+  mock.mock.mockImplementation(async () => Response.json({ jobs: [
+    { isListed: false, title: "Not public", jobUrl: sourceUrl },
+  ] }));
+  assert.deepEqual(await retrieveAshbyOpportunities(employer), { ok: true, opportunities: [] });
+});
+
+test("Ashby application verification is limited to trusted matching listing URLs", async (t) => {
+  const id = "a1b2c3d4-1234-4abc-9def-123456789abc";
+  const base = `https://jobs.ashbyhq.com/halter/${id}`;
+  const mock = t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 200 }));
+  const job = createOpportunity({ sourceProvider: "ashby", boardId: "halter", sourceId: id,
+    applicationUrl: base + "/application" });
+  assert.equal((await verifyOpportunityAvailability(job)).status, "reachable");
+  for (const url of [
+    "https://attacker.example/halter/" + id, "http://jobs.ashbyhq.com/halter/" + id,
+    "https://jobs.ashbyhq.com/halter/different/application",
+    "https://jobs.ashbyhq.com/halter/" + id + "/application/other",
+    "https://jobs.ashbyhq.com/halter/" + id + "@attacker.example/application",
+  ]) {
+    assert.equal((await verifyOpportunityAvailability({ ...job, applicationUrl: url })).status, "inconclusive");
+  }
+  assert.equal(mock.mock.callCount(), 1);
+  assert.equal(mock.mock.calls[0].arguments[1].redirect, "manual");
+});
+
+test("analysis request parser allows registered Ashby provider but not arbitrary sources", () => {
+  assert.equal(parseAnalysisRequest({
+    sourceProvider: "ashby", employer: "Halter",
+    sourceId: "a1b2c3d4-1234-4abc-9def-123456789abc",
+    profile: validProfile(),
+  }).sourceProvider, "ashby");
+  assert.equal(parseAnalysisRequest({
+    sourceProvider: "unknown", employer: "Halter", sourceId: "id", profile: validProfile(),
+  }), null);
 });
