@@ -17,7 +17,7 @@ require.extensions[".ts"] = (module, filename) => {
 };
 
 const { verifyOpportunityAvailability } = require("./availability");
-const { detectApplicationDeadline } = require("./deadline");
+const { detectApplicationDeadline, deadlineDate, compareDeadlines } = require("./deadline");
 const { retrieveLeverOpportunities } = require("./lever");
 const { filterOpportunities } = require("./opportunities");
 const {
@@ -55,24 +55,11 @@ function createOpportunity(overrides = {}) {
 function validAnalysis() {
   return {
     careerAlignmentExplanation: "SQL experience aligns with the role.",
-    matchingSkillsAndExperience: [
-      {
-        item: "SQL",
-        profileExcerpt: "SQL",
-        jobExcerpt: "SQL required",
-      },
+    qualificationAssessments: [
+      { requirement: "SQL", classification: "required", status: "supported", profileExcerpt: "SQL", jobExcerpt: "SQL required", explanation: "SQL is directly evidenced." },
+      { requirement: "AWS experience", classification: "preferred", status: "unknown", profileExcerpt: null, jobExcerpt: "Experience with AWS preferred", explanation: "AWS experience is not established by the profile." },
     ],
-    qualificationRequirements: [
-      { requirement: "SQL required", jobExcerpt: "SQL required" },
-    ],
-    potentialGaps: [
-      {
-        requirement: "AWS experience",
-        jobExcerpt: "Experience with AWS preferred",
-        profileExcerpt: null,
-        status: "not-mentioned",
-      },
-    ],
+    otherDemonstratedStrengths: [],
     importantUncertainties: ["The profile does not mention AWS experience."],
   };
 }
@@ -335,7 +322,7 @@ test("analysis rejects evidence that is not in the original job description", as
   configureGroq(t);
   const logs = captureErrors(t);
   const unsupported = validAnalysis();
-  unsupported.matchingSkillsAndExperience[0].jobExcerpt = "Kubernetes expert";
+  unsupported.qualificationAssessments[0].jobExcerpt = "Kubernetes expert";
   t.mock.method(globalThis, "fetch", async () =>
     Response.json({
       choices: [
@@ -359,7 +346,7 @@ test("analysis rejects evidence that is not in the original job description", as
       "[opportunity-analysis] Invalid Groq model output",
       {
         category: "job-excerpt-not-found",
-        field: "matchingSkillsAndExperience.jobExcerpt",
+        field: "qualificationAssessments.jobExcerpt",
         finishReason: "stop",
       },
     ],
@@ -388,38 +375,31 @@ test("analysis logs fixed categories and fields for schema and evidence failures
       },
     },
     {
-      category: "invalid-matching-skill-structure",
-      field: "matchingSkillsAndExperience",
+      category: "invalid-assessment-structure",
+      field: "qualificationAssessments",
       change: (analysis) => {
-        analysis.matchingSkillsAndExperience[0] = null;
+        analysis.qualificationAssessments[0] = null;
       },
     },
     {
       category: "profile-excerpt-not-found",
-      field: "matchingSkillsAndExperience.profileExcerpt",
+      field: "qualificationAssessments.profileExcerpt",
       change: (analysis) => {
-        analysis.matchingSkillsAndExperience[0].profileExcerpt = "Data analytics\nSQL";
+        analysis.qualificationAssessments[0].profileExcerpt = "Data analytics\\nSQL";
       },
     },
     {
-      category: "invalid-qualification-structure",
-      field: "qualificationRequirements",
+      category: "invalid-assessment-status",
+      field: "qualificationAssessments.status",
       change: (analysis) => {
-        analysis.qualificationRequirements[0] = "private model text";
+        analysis.qualificationAssessments[1].status = "supported";
       },
     },
     {
-      category: "invalid-gap-structure",
-      field: "potentialGaps",
+      category: "duplicate-assessment",
+      field: "qualificationAssessments",
       change: (analysis) => {
-        analysis.potentialGaps[0] = [];
-      },
-    },
-    {
-      category: "invalid-gap-status",
-      field: "potentialGaps.status",
-      change: (analysis) => {
-        analysis.potentialGaps[0].status = "does-not-match";
+        analysis.qualificationAssessments.push({...analysis.qualificationAssessments[0], status: "partial"});
       },
     },
     {
@@ -590,9 +570,13 @@ test("analysis replaces unrecognized Groq diagnostic fields with unknown", async
 test("analysis returns validated output with deduplicated supporting excerpts", async (t) => {
   configureGroq(t);
   const modelAnalysis = validAnalysis();
-  modelAnalysis.qualificationRequirements.push({
+  modelAnalysis.qualificationAssessments.push({
     requirement: "Python",
+    classification: "required",
+    status: "unknown",
     jobExcerpt: "Python required",
+    profileExcerpt: null,
+    explanation: "Python experience is not established.",
   });
   let requestOptions;
   t.mock.method(globalThis, "fetch", async (_url, options) => {
@@ -615,8 +599,8 @@ test("analysis returns validated output with deduplicated supporting excerpts", 
       ...modelAnalysis,
       supportingExcerpts: [
         "SQL required",
-        "Python required",
         "Experience with AWS preferred",
+        "Python required",
       ],
     },
   });
@@ -632,15 +616,14 @@ test("analysis returns validated output with deduplicated supporting excerpts", 
   assert.match(systemMessage.content, /short verbatim excerpts/i);
   assert.doesNotMatch(systemMessage.content, /supportingExcerpts/);
   assert.match(systemMessage.content, /omit uncertain matches/i);
-  assert.match(systemMessage.content, /no more than three entries per array/i);
+  assert.match(systemMessage.content, /up to five meaningful qualifications and up to five other strengths/i);
 });
 
 test("validation derives an empty supporting excerpt array when evidence is absent", () => {
   const modelAnalysis = {
     ...validAnalysis(),
-    matchingSkillsAndExperience: [],
-    qualificationRequirements: [],
-    potentialGaps: [],
+    qualificationAssessments: [],
+    otherDemonstratedStrengths: [],
   };
   assert.deepEqual(
     validateOpportunityAnalysis(modelAnalysis, "SQL required", validProfile()),
@@ -696,12 +679,15 @@ test("discovery shares successful boards across filters and retries a failed boa
   const clock = context.mock.method(Date, "now", () => 1_000);
   const duetti = "https://api.lever.co/v0/postings/duetti?mode=json";
   const syntax = "https://api.lever.co/v0/postings/syntax?mode=json";
+  const { EMPLOYERS } = require("./companies");
+  const boards = EMPLOYERS.map(e => e.provider === "greenhouse" ? `https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(e.boardId)}/jobs?content=true` : `https://api.lever.co/v0/postings/${encodeURIComponent(e.boardId)}?mode=json`);
   const calls = [];
   const firstDuetti = Promise.withResolvers();
   let duettiAttempts = 0;
   context.mock.method(globalThis, "fetch", async (url) => {
     calls.push(url);
     if (url === duetti && ++duettiAttempts === 1) return firstDuetti.promise;
+    if (url !== duetti && url !== syntax) return Response.json(url.includes("boards-api.greenhouse.io") ? { jobs: [] } : []);
     const posting = url === syntax
       ? { id: "support", text: "IT Support", workplaceType: "on-site" }
       : { id: "intern", text: "Security Intern", workplaceType: "hybrid" };
@@ -720,28 +706,152 @@ test("discovery shares successful boards across filters and retries a failed boa
   const initialCalls = [...calls];
   firstDuetti.reject(new DOMException("Timed out", "TimeoutError"));
   const [partial, filteredPartial] = await Promise.all([initial, overlapping]);
-  assert.deepEqual(initialCalls, [duetti, syntax]);
-  assert.deepEqual(partial.employers.map(({ status }) => status), ["failed", "success"]);
+  assert.deepEqual(initialCalls, boards.slice(0, 5));
+  assert.deepEqual(partial.employers.map(({ status }) => status), boards.map(url => url === duetti ? "failed" : "success"));
   assert.match(partial.employers[0].error, /timed out/);
   assert.deepEqual(partial.opportunities.map(({ sourceId }) => sourceId), ["support"]);
   assert.equal(filteredPartial.totalCount, 0);
 
   clock.mock.mockImplementation(() => 2_000);
   const retry = await search("?careerKeyword=security");
-  assert.deepEqual(calls, [duetti, syntax, duetti]);
-  assert.deepEqual(retry.employers.map(({ status }) => status), ["success", "success"]);
+  assert.deepEqual(calls, [...boards, duetti]);
+  assert.deepEqual(retry.employers.map(({ status }) => status), boards.map(() => "success"));
   assert.deepEqual(retry.opportunities.map(({ sourceId }) => sourceId), ["intern"]);
 
   clock.mock.mockImplementation(() => 300_999);
   const cached = await search("?workplaceType=on-site");
-  assert.equal(calls.length, 3);
+  assert.equal(calls.length, boards.length + 1);
   assert.deepEqual(cached.opportunities.map(({ sourceId }) => sourceId), ["support"]);
 
   clock.mock.mockImplementation(() => 301_000);
   await search();
-  assert.deepEqual(calls, [duetti, syntax, duetti, syntax]);
+  assert.deepEqual(calls, [...boards, duetti, ...boards.filter(url => url !== duetti)]);
 
   // Direct retrieval still bypasses the discovery cache.
   await retrieveLeverOpportunities(employer);
-  assert.deepEqual(calls, [duetti, syntax, duetti, syntax, duetti]);
+  assert.deepEqual(calls, [...boards, duetti, ...boards.filter(url => url !== duetti), duetti]);
+});
+
+test("rolling deadlines are detected in Lever supplemental text", async (t) => {
+  const policy = "CertiK accepts applications for this position on an ongoing basis.";
+  t.mock.method(globalThis, "fetch", async () => Response.json([{ id: "rolling", text: "Analyst", descriptionPlain: "Analyze data.", additionalPlain: policy }]));
+  const result = await retrieveLeverOpportunities(employer);
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.opportunities[0].deadlineEvidence, { status: "rolling", supportingText: policy });
+});
+
+test("deadline ordering prioritizes upcoming dates, then ambiguous, rolling, unknown and past", () => {
+  const texts = ["Apply by January 1, 2026.", "Starts June 1, 2027.", "Applications accepted on a rolling basis.", "Apply by March 1, 2027.", "Apply by January 15.", "Apply by January 1, 2027."];
+  const sorted = texts.map(detectApplicationDeadline).sort((a,b) => compareDeadlines(a,b,"2026-12-08"));
+  assert.deepEqual(sorted.map(e => e.supportingText), [texts[5], texts[3], texts[4], texts[2], null, texts[0]]);
+  assert.equal(deadlineDate(detectApplicationDeadline("Apply by February 30, 2027.")), null);
+  assert.equal(deadlineDate(detectApplicationDeadline("Apply by January 15.")), null);
+});
+
+test("provider retrieval limits concurrent requests and releases permits on failure", async (t) => {
+  const { retrieveProviderOpportunities } = require("./providers");
+  let active = 0;
+  let peak = 0;
+  let started = 0;
+  const gate = Promise.withResolvers();
+  t.mock.method(globalThis, "fetch", async () => {
+    const index = started++;
+    active++;
+    peak = Math.max(peak, active);
+    await gate.promise;
+    active--;
+    if (index === 0) throw new Error("Network failure");
+    return Response.json([]);
+  });
+  const pending = Array.from({ length: 12 }, () => retrieveProviderOpportunities(employer));
+  assert.equal(started, 5);
+  gate.resolve();
+  const results = await Promise.all(pending);
+  assert.equal(peak, 5);
+  assert.equal(started, 12);
+  assert.equal(results.filter(r => !r.ok).length, 1);
+  assert.equal(results.filter(r => r.ok).length, 11);
+});
+
+test("Greenhouse dispatch normalizes public board listings and extracts deadlines", async (t) => {
+  const { retrieveProviderOpportunities } = require("./providers");
+  const mock = t.mock.method(globalThis, "fetch", async () => Response.json({ jobs: [{
+    id: 12345, title: "Data Intern", location: { name: "New York" },
+    content: "&lt;p&gt;Apply by January 12, 2027.&lt;/p&gt;",
+    absolute_url: "https://job-boards.greenhouse.io/example/jobs/12345",
+  }] }));
+  const result = await retrieveProviderOpportunities({ name: "Example", provider: "greenhouse", boardId: "example" });
+  assert.equal(mock.mock.calls[0].arguments[0], "https://boards-api.greenhouse.io/v1/boards/example/jobs?content=true");
+  assert.equal(result.ok, true);
+  const job = result.opportunities[0];
+  assert.equal(job.sourceProvider, "greenhouse");
+  assert.equal(job.sourceId, "12345");
+  assert.equal(job.location, "New York");
+  assert.equal(job.description, "Apply by January 12, 2027.");
+  assert.equal(job.deadlineEvidence.status, "explicit");
+  assert.equal(job.workplaceType, null);
+  assert.equal(job.listingCreatedAt, null);
+});
+
+test("Greenhouse verification accepts only trusted matching job URLs", async (t) => {
+  const mock = t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 200 }));
+  const job = createOpportunity({ sourceProvider: "greenhouse", sourceId: "12345", applicationUrl: "https://job-boards.greenhouse.io/example/jobs/12345" });
+  assert.equal((await verifyOpportunityAvailability(job)).status, "reachable");
+  for (const applicationUrl of [
+    "https://evil.example/jobs/12345",
+    "https://job-boards.greenhouse.io/example/jobs/12346",
+    "http://job-boards.greenhouse.io/example/jobs/12345",
+    "https://jobs.lever.co/example/jobs/12345",
+  ]) {
+    assert.equal((await verifyOpportunityAvailability({ ...job, applicationUrl })).status, "inconclusive");
+  }
+  assert.equal(mock.mock.calls.length, 1);
+  assert.equal(mock.mock.calls[0].arguments[1].redirect, "manual");
+});
+
+test("classification normalizes aliases and preserves uncertain workplace arrangements", () => {
+  const { normalizeWorkplace, normalizeEmployment, inferWorkplace, inferEmployment } = require("./classification");
+  assert.equal(normalizeWorkplace("In-person"), "on-site");
+  assert.equal(normalizeWorkplace("Onsite"), "on-site");
+  assert.equal(normalizeEmployment("full time"), "Full-time");
+  assert.equal(inferWorkplace("Engineer", "New York, NY", null), null);
+  assert.equal(inferWorkplace("Engineer", "New York (Hybrid)", null), "hybrid");
+  assert.equal(inferWorkplace("Engineer", "Remote", "This role is hybrid."), null);
+  assert.equal(inferEmployment("Software Engineering Intern", null), "Internship");
+  assert.equal(inferEmployment("Engineer", "We mentor interns."), null);
+});
+test("unknown filters retain unclassified listings", () => {
+  const unknown = createOpportunity({ workplaceType: null, employmentType: null, title: "Engineer" });
+  const known = createOpportunity({ workplaceType: "In-person", employmentType: "Full-time" });
+  assert.deepEqual(filterOpportunities([unknown, known], { workplaceType: "unknown" }), [unknown]);
+  assert.deepEqual(filterOpportunities([unknown, known], { workplaceType: "on-site" }), [known]);
+  assert.deepEqual(filterOpportunities([unknown, known], { employmentType: "unknown" }), [unknown]);
+});
+
+test("unified assessments enforce distinct qualifications and exact evidence", () => {
+  const description = "SQL required. Experience with AWS preferred. Python required.";
+  const profile = validProfile();
+  const mutate = (edit, source = description, candidate = profile) => {
+    const analysis = validAnalysis();
+    edit(analysis);
+    return validateOpportunityAnalysis(analysis, source, candidate);
+  };
+  assert.equal(mutate(a => { a.matchingSkillsAndExperience = []; }), null);
+  assert.equal(mutate(a => { a.qualificationAssessments[0].classification = "mandatory"; }), null);
+  assert.equal(mutate(a => { a.qualificationAssessments[0].jobExcerpt = " SQL required"; }), null);
+  assert.equal(mutate(a => { a.qualificationAssessments[0].profileExcerpt = "SQL "; }), null);
+  assert.equal(mutate(a => { a.qualificationAssessments[0].profileExcerpt = null; }), null);
+  assert.equal(mutate(a => { a.qualificationAssessments[1].status = "potential-mismatch"; }), null);
+  assert.equal(mutate(a => { a.qualificationAssessments[1].status = "partial"; }), null);
+  assert.equal(mutate(a => { a.qualificationAssessments[0].status = "partial"; a.qualificationAssessments[0].profileExcerpt = "SQL"; })?.qualificationAssessments[0].status, "partial");
+  assert.equal(mutate(a => { a.qualificationAssessments[1].status = "supported"; a.qualificationAssessments[1].profileExcerpt = "AWS"; }, description, {...profile, careerInterests: "AWS"}), null);
+  assert.equal(mutate(a => { a.qualificationAssessments[1].status = "unknown"; a.qualificationAssessments[1].profileExcerpt = "SQL"; }), null);
+  assert.equal(mutate(a => { a.qualificationAssessments.push({...a.qualificationAssessments[0], requirement: "sql"}); }), null);
+  assert.equal(mutate(a => { a.qualificationAssessments.push({...a.qualificationAssessments[0], requirement: "SQL database"}); }), null);
+  assert.equal(mutate(a => { a.otherDemonstratedStrengths.push({item: "SQL", profileExcerpt: "SQL", jobExcerpt: "SQL required"}); }), null);
+  assert.equal(mutate(a => { a.otherDemonstratedStrengths.push({item: "SQL", profileExcerpt: "SQL", jobExcerpt: "Python required"}); })?.otherDemonstratedStrengths.length, 1);
+  assert.equal(mutate(a => { a.otherDemonstratedStrengths.push({item: "SQL", profileExcerpt: "SQL", jobExcerpt: "Python required"}, {item: "sql", profileExcerpt: "SQL", jobExcerpt: "Python required"}); }), null);
+  assert.equal(mutate(a => { a.qualificationAssessments[0].explanation = "Applications are open."; }), null);
+  assert.equal(mutate(a => { a.otherDemonstratedStrengths.push({item: "This is a 90% match", profileExcerpt: "SQL", jobExcerpt: "Python required"}); }), null);
+  assert.equal(mutate(a => { a.qualificationAssessments[0].profileExcerpt = "SQL"; }, "SQL required. Experience with AWS preferred." )?.qualificationAssessments[0].status, "supported");
 });

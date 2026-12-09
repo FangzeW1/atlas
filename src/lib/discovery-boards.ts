@@ -1,8 +1,7 @@
 import type { Employer } from "./companies";
-import { retrieveLeverOpportunities } from "./lever";
+import { retrieveProviderOpportunities, type BoardResult } from "./providers";
 
 const BOARD_TTL_MS = 5 * 60 * 1000;
-type BoardResult = Awaited<ReturnType<typeof retrieveLeverOpportunities>>;
 type SuccessfulBoard = Extract<BoardResult, { ok: true }>;
 
 const snapshots = new Map<string, { result: SuccessfulBoard; expiresAt: number }>();
@@ -19,7 +18,7 @@ export async function retrieveDiscoveryBoard(employer: Employer): Promise<BoardR
   if (pending) return pending;
 
   snapshots.delete(key);
-  const retrieval = retrieveLeverOpportunities(employer);
+  const retrieval = retrieveProviderOpportunities(employer);
   inFlight.set(key, retrieval);
 
   try {

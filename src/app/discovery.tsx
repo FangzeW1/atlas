@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import type {
   AvailabilityVerification,
@@ -30,11 +30,16 @@ const fields = [
   ["employmentType", "Employment type", [
     ["full-time", "Full-time"],
     ["internship", "Internship"],
+    ["part-time", "Part-time"],
+    ["contract", "Contract"],
+    ["temporary", "Temporary"],
+    ["unknown", "Unknown"],
   ]],
   ["workplaceType", "Workplace type", [
     ["on-site", "On-site"],
     ["hybrid", "Hybrid"],
     ["remote", "Remote"],
+    ["unknown", "Unknown"],
   ]],
 ] as const satisfies readonly [
   keyof OpportunityFilters,
@@ -49,6 +54,10 @@ type SearchState =
 
 export function Discovery() {
   const saved = useSavedOpportunities();
+  const [page, setPage] = useState(1);
+  const resultsHeading = useRef<HTMLHeadingElement>(null);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
   const [search, setSearch] = useState({ query: "" });
   const [state, setState] = useState<SearchState>({ status: "loading" });
 
@@ -109,6 +118,7 @@ export function Discovery() {
   }, [search]);
 
   function searchFor(query: string) {
+    setPage(1);
     setState({ status: "loading" });
     setSearch({ query });
   }
@@ -128,6 +138,29 @@ export function Discovery() {
   const failed = results?.employers.filter((employer) => employer.status === "failed") ?? [];
   const allFailed = failed.length > 0 && failed.length === results?.employers.length;
   const count = results?.opportunities.length ?? 0;
+  const pageSize = 10;
+  const pageCount = Math.max(1, Math.ceil(count / pageSize));
+  const currentPage = Math.min(page, pageCount);
+  const start = (currentPage - 1) * pageSize;
+  const visible = results?.opportunities.slice(start, start + pageSize) ?? [];
+  const pageNumbers = Array.from(new Set([1, currentPage - 1, currentPage, currentPage + 1, pageCount])).filter(n => n >= 1 && n <= pageCount).sort((a, b) => a - b);
+  function goToPage(next: number) {
+    setPage(next);
+    resultsHeading.current?.focus();
+    resultsHeading.current?.scrollIntoView({ block: "start" });
+  }
+  function renderPagination(top: boolean) {
+    return pageCount > 1 ? (
+      <nav className={`pagination ${top ? "pagination-top" : ""}`} aria-label={top ? "Opportunity pages, top" : "Opportunity pages, bottom"}>
+            {!top && <p role="status">Showing {start + 1}–{Math.min(start + pageSize, count)} of {count} opportunities</p>}
+            <div className="pagination-buttons">
+              <button className="secondary" disabled={currentPage === 1} onClick={() => goToPage(currentPage - 1)}>Previous</button>
+              {pageNumbers.map((n, i) => <span className="page-item" key={n}>{i > 0 && n - pageNumbers[i - 1] > 1 && <span aria-hidden="true">…</span>}<button className={n === currentPage ? "primary" : "secondary"} aria-current={n === currentPage ? "page" : undefined} aria-label={`Page ${n}`} onClick={() => goToPage(n)}>{n}</button></span>)}
+              <button className="secondary" disabled={currentPage === pageCount} onClick={() => goToPage(currentPage + 1)}>Next</button>
+            </div>
+          </nav>
+    ) : null;
+  }
   const savedKeys = new Set(saved.state.status === "ready"
     ? saved.state.data.opportunities.map(listingKey) : []);
 
@@ -144,6 +177,10 @@ export function Discovery() {
 
   return (
     <>
+      <div className="discovery-workspace">
+      <aside className="discovery-sidebar" aria-label="Discovery controls">
+      <button className="secondary mobile-control" type="button" aria-expanded={filtersOpen} aria-controls="discovery-filters" onClick={() => setFiltersOpen(!filtersOpen)}>Filters {filtersOpen ? "−" : "+"}</button>
+      <div id="discovery-filters" className={`mobile-control-panel ${filtersOpen ? "is-open" : ""}`}>
       <form className="panel filters" aria-labelledby="filter-title" onSubmit={submit}
         onReset={() => searchFor("")}>
         <h2 id="filter-title">Filter opportunities</h2>
@@ -165,19 +202,26 @@ export function Discovery() {
           ))}
         </div>
         <div className="actions">
-          <button className="primary" type="submit">Search</button>
+          <button className="primary" type="submit"><svg className="action-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 5 5" /></svg> Search</button>
           <button className="secondary" type="reset">Clear filters</button>
         </div>
       </form>
-
+      </div>
+      <button className="secondary mobile-control" type="button" aria-expanded={profileOpen} aria-controls="discovery-profile" onClick={() => setProfileOpen(!profileOpen)}>Career profile {profileOpen ? "−" : "+"}</button>
+      <div id="discovery-profile" className={`mobile-control-panel ${profileOpen ? "is-open" : ""}`}>
       <CareerProfileForm draft={draft} onChange={setDraft} error={prepared.error} />
-      <p id="analysis-availability" className="analysis-status" role="status">
+      </div>
+      </aside>
+      <section className="results" aria-labelledby="results-title">
+        <p id="analysis-availability" className="analysis-status" role="status">
         {retryAt !== null && "Wait before retrying analysis. The buttons will become available automatically."}
       </p>
 
-      <section className="results" aria-labelledby="results-title">
-        <h2 id="results-title">Opportunities</h2>
-        <p className="results-status" role="status">{status}</p>
+        <div className="results-heading">
+          <h2 id="results-title" ref={resultsHeading} tabIndex={-1}>Opportunities</h2>
+          <p className="results-status" role="status">{status}</p>
+          {renderPagination(true)}
+        </div>
         {failed.length > 0 && (
           <details className="source-warning">
             <summary>Unavailable boards ({failed.length})</summary>
@@ -205,7 +249,7 @@ export function Discovery() {
         </p>
         {count > 0 && (
           <ul className="cards">
-            {results?.opportunities.map((opportunity) => (
+            {visible.map((opportunity) => (
               <li key={opportunityKey(opportunity)}>
                 <OpportunityCard
                   opportunity={opportunity}
@@ -213,12 +257,12 @@ export function Discovery() {
                   analysisDisabled={!prepared.profile || analysis?.state.status === "loading" || retryAt !== null}
                   onAnalyze={() => void analyze(opportunity)}
                   saveAction={saved.state.status === "signed-out" ? (
-                    <Link href="/account">Sign in to save</Link>
+                    <Link href="/account"><ActionIcon name="bookmark" /> Sign in to save</Link>
                   ) : saved.state.status === "ready" ? (
                     <button className="secondary" type="button" disabled={saved.pending !== null || savedKeys.has(listingKey(opportunity))}
                       onClick={() => void saved.change(opportunity, "POST")}
                       aria-label={`${savedKeys.has(listingKey(opportunity)) ? "Saved" : "Save"} ${opportunity.title} at ${opportunity.companyName}`}>
-                      {saved.pending === listingKey(opportunity) ? "Saving…" : savedKeys.has(listingKey(opportunity)) ? "Saved" : "Save opportunity"}
+                      <ActionIcon name="bookmark" />{saved.pending === listingKey(opportunity) ? "Saving…" : savedKeys.has(listingKey(opportunity)) ? "Saved" : "Save opportunity"}
                     </button>
                   ) : null}
                 />
@@ -226,9 +270,23 @@ export function Discovery() {
             ))}
           </ul>
         )}
+        {renderPagination(false)}
       </section>
+      </div>
     </>
   );
+}
+
+function ActionIcon({ name }: { name: "bookmark" | "location" | "briefcase" | "building" | "shield" | "sparkles" }) {
+  const paths = {
+    bookmark: "M6 4h12v17l-6-4-6 4z",
+    location: "M20 10c0 6-8 11-8 11S4 16 4 10a8 8 0 1 1 16 0z M12 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6",
+    briefcase: "M3 7h18v14H3z M8 7V3h8v4 M3 12h18",
+    building: "M4 21V3h12v18 M16 9h4v12 M8 7h4 M8 11h4 M8 15h4 M2 21h20",
+    shield: "M12 3l8 3v6c0 5-8 9-8 9s-8-4-8-9V6z M8 12l3 3 5-6",
+    sparkles: "M12 2l2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5z",
+  };
+  return <svg aria-hidden="true" className="action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]} /></svg>;
 }
 
 function OpportunityCard({ opportunity, analysis, analysisDisabled, onAnalyze, saveAction }: {
@@ -238,6 +296,8 @@ function OpportunityCard({ opportunity, analysis, analysisDisabled, onAnalyze, s
   onAnalyze: () => void;
   saveAction: React.ReactNode;
 }) {
+  const [expanded, setExpanded] = useState(true);
+  const panelId = useId();
   const [check, setCheck] = useState<AvailabilityVerification | "checking" | "error" | null>(null);
   const listing = httpsLink(opportunity.sourceUrl);
   const application = httpsLink(opportunity.applicationUrl);
@@ -271,13 +331,13 @@ function OpportunityCard({ opportunity, analysis, analysisDisabled, onAnalyze, s
           <p className="employer">{opportunity.companyName}</p>
           <h3>{opportunity.title}</h3>
         </div>
-        <span className="source">Lever</span>
+        <div className="card-tools"><span className="source">{opportunity.sourceProvider === "greenhouse" ? "Greenhouse" : "Lever"}</span>{saveAction}</div>
       </div>
 
       <dl className="facts">
-        <div><dt>Location</dt><dd>{locations.join(" · ") || opportunity.country || "Unknown"}</dd></div>
-        <div><dt>Employment type</dt><dd>{opportunity.employmentType ?? "Unknown"}</dd></div>
-        <div><dt>Workplace type</dt><dd>{opportunity.workplaceType ?? "Unknown"}</dd></div>
+        <div><dt className="sr-only">Location</dt><dd><ActionIcon name="location" />{locations.join(" · ") || opportunity.country || "Unknown"}</dd></div>
+        <div><dt className="sr-only">Employment type</dt><dd><ActionIcon name="briefcase" />{opportunity.employmentType ?? "Unknown"}</dd></div>
+        <div><dt className="sr-only">Workplace type</dt><dd><ActionIcon name="building" />{opportunity.workplaceType ? opportunity.workplaceType.charAt(0).toUpperCase() + opportunity.workplaceType.slice(1) : "Unknown"}</dd></div>
       </dl>
 
       <div className="evidence">
@@ -290,12 +350,10 @@ function OpportunityCard({ opportunity, analysis, analysisDisabled, onAnalyze, s
           <p role="status">
             {check && typeof check === "object" ? <ApplicationPageEvidence check={check} /> : availability}
           </p>
-          <p className="muted">Hiring status is unknown.</p>
         </div>
       </div>
 
       <div className="actions card-actions">
-        {saveAction}
         {listing && <a href={listing} aria-label={`View listing for ${opportunity.title} at ${opportunity.companyName}`}>View listing ↗</a>}
         {application && application !== listing && (
           <a href={application} aria-label={`Open application for ${opportunity.title} at ${opportunity.companyName}`}>Open application ↗</a>
@@ -305,22 +363,32 @@ function OpportunityCard({ opportunity, analysis, analysisDisabled, onAnalyze, s
           <button className="secondary" type="button" disabled={check === "checking"}
             aria-label={`Check application page for ${opportunity.title} at ${opportunity.companyName}`}
             onClick={checkApplicationPage}>
-            Check application page
+            <ActionIcon name="shield" /> Check page
           </button>
         )}
         <button className="primary analyze-button" type="button"
           aria-disabled={analysisDisabled} aria-describedby="profile-status analysis-availability"
           aria-label={`${analysis?.status === "error" ? "Retry analysis" : "Analyze relevance"} for ${opportunity.title} at ${opportunity.companyName}`}
-          onClick={() => { if (!analysisDisabled) onAnalyze(); }}>
-          {analysis?.status === "error" ? "Retry analysis" : "Analyze relevance"}
+          onClick={() => { if (!analysisDisabled) { setExpanded(true); onAnalyze(); } }}>
+          <ActionIcon name="sparkles" /> {analysis?.status === "error" ? "Retry analysis" : "Analyze relevance"}
         </button>
+        {analysis?.status === "success" && (
+          <button className="secondary analysis-toggle" type="button"
+            aria-expanded={expanded} aria-controls={panelId} onClick={() => setExpanded(!expanded)}>
+            {expanded ? "Hide analysis" : "Show analysis"}
+          </button>
+        )}
+        <p className="analysis-status" role="status">
+          {analysis?.status === "loading" && "Analyzing this listing…"}
+          {analysis?.status === "error" && analysis.message}
+          {analysis?.status === "success" && "Analysis ready."}
+        </p>
       </div>
-      <p className="analysis-status" role="status">
-        {analysis?.status === "loading" && "Analyzing this listing…"}
-        {analysis?.status === "error" && analysis.message}
-        {analysis?.status === "success" && "Analysis ready."}
-      </p>
-      {analysis?.status === "success" && <AnalysisResult result={analysis.result} />}
+      {analysis?.status === "success" && (
+        <div id={panelId} hidden={!expanded} className="analysis-disclosure">
+          <AnalysisResult result={analysis.result} />
+        </div>
+      )}
     </article>
   );
 }

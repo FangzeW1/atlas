@@ -1,7 +1,8 @@
-export type OpportunityProvider = "lever";
+export type OpportunityProvider = "lever" | "greenhouse";
 
 export type DeadlineEvidence =
   | { status: "explicit"; supportingText: string }
+  | { status: "rolling"; supportingText: string }
   | { status: "not-detected"; supportingText: null };
 
 export type Opportunity = {
@@ -42,22 +43,22 @@ export type TemporaryCareerProfile = {
   education?: string;
 };
 
+export type QualificationAssessment = {
+  requirement: string;
+  classification: "required" | "preferred" | "unspecified";
+  status: "supported" | "partial" | "unknown" | "potential-mismatch";
+  jobExcerpt: string;
+  profileExcerpt: string | null;
+  explanation: string;
+};
+
 export type OpportunityAnalysis = {
   careerAlignmentExplanation: string;
-  matchingSkillsAndExperience: {
+  qualificationAssessments: QualificationAssessment[];
+  otherDemonstratedStrengths: {
     item: string;
     profileExcerpt: string;
     jobExcerpt: string;
-  }[];
-  qualificationRequirements: {
-    requirement: string;
-    jobExcerpt: string;
-  }[];
-  potentialGaps: {
-    requirement: string;
-    jobExcerpt: string;
-    profileExcerpt: string | null;
-    status: "not-mentioned" | "does-not-match";
   }[];
   supportingExcerpts: string[];
   importantUncertainties: string[];

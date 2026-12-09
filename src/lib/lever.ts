@@ -1,3 +1,4 @@
+import { normalizeEmployment, normalizeWorkplace, inferEmployment, inferWorkplace } from "./classification";
 import type { Employer } from "./companies";
 import { detectApplicationDeadline } from "./deadline";
 import type { Opportunity } from "./types";
@@ -62,12 +63,12 @@ function normalizePosting(
     additionalLocations,
     country:
       optionalString(posting.country) ?? optionalString(categories?.country),
-    employmentType: optionalString(categories?.commitment),
-    workplaceType: optionalString(posting.workplaceType),
+    employmentType: normalizeEmployment(optionalString(categories?.commitment)) ?? inferEmployment(title, optionalString(posting.descriptionPlain)),
+    workplaceType: normalizeWorkplace(optionalString(posting.workplaceType)) ?? inferWorkplace(title, location, optionalString(posting.descriptionPlain)),
     listingCreatedAt: toIsoTimestamp(posting.createdAt),
     description: optionalString(posting.descriptionPlain),
     deadlineEvidence: detectApplicationDeadline(
-      optionalString(posting.descriptionPlain),
+      [optionalString(posting.descriptionPlain), optionalString(posting.additionalPlain), optionalString(posting.openingPlain)].filter(Boolean).join("\n"),
     ),
     sourceUrl: optionalString(posting.hostedUrl),
     applicationUrl: optionalString(posting.applyUrl),

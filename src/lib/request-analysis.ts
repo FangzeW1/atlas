@@ -16,6 +16,69 @@ const messages = {
   invalid_analysis_response: "The AI response didn’t pass ATLAS’s evidence checks. Try again.",
 } as const;
 
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isText(value: unknown): value is string {
+  return typeof value === "string" && value.trim().length > 0;
+}
+
+// Do not display a partial or stale response from an earlier API contract.
+// The server remains authoritative for validating source evidence.
+function isAnalysisResponse(value: unknown): value is OpportunityAnalysisResponse {
+  if (!isObject(value) || !isObject(value.opportunity) || !isObject(value.analysis) ||
+      !isObject(value.deadlineEvidence) || !isObject(value.availabilityVerification)) {
+    return false;
+  }
+  const { opportunity, analysis, deadlineEvidence, availabilityVerification } = value;
+  if ((opportunity.sourceProvider !== "lever" && opportunity.sourceProvider !== "greenhouse") ||
+      !isText(opportunity.employer) || !isText(opportunity.sourceId) || !isText(opportunity.title) ||
+      !isText(analysis.careerAlignmentExplanation) ||
+      !Array.isArray(analysis.qualificationAssessments) ||
+      !Array.isArray(analysis.otherDemonstratedStrengths) ||
+      !Array.isArray(analysis.importantUncertainties) ||
+      !Array.isArray(analysis.supportingExcerpts) ||
+      !analysis.importantUncertainties.every(isText) ||
+      !analysis.supportingExcerpts.every(isText)) {
+    return false;
+  }
+  const excerpts = new Set<string>();
+  for (const item of analysis.qualificationAssessments) {
+    if (!isObject(item) || !isText(item.requirement) || !isText(item.jobExcerpt) ||
+        !isText(item.explanation) ||
+        !["required", "preferred", "unspecified"].includes(String(item.classification)) ||
+        !["supported", "partial", "unknown", "potential-mismatch"].includes(String(item.status)) ||
+        (item.profileExcerpt !== null && !isText(item.profileExcerpt)) ||
+        ((item.status === "unknown") !== (item.profileExcerpt === null)) ||
+        excerpts.has(item.jobExcerpt)) {
+      return false;
+    }
+    excerpts.add(item.jobExcerpt);
+  }
+  for (const item of analysis.otherDemonstratedStrengths) {
+    if (!isObject(item) || !isText(item.item) || !isText(item.jobExcerpt) ||
+        !isText(item.profileExcerpt) || excerpts.has(item.jobExcerpt)) {
+      return false;
+    }
+    excerpts.add(item.jobExcerpt);
+  }
+  if (!["explicit", "rolling", "not-detected"].includes(String(deadlineEvidence.status)) ||
+      (deadlineEvidence.status === "not-detected"
+        ? deadlineEvidence.supportingText !== null
+        : !isText(deadlineEvidence.supportingText)) ||
+      !["reachable", "unavailable", "inconclusive"].includes(String(availabilityVerification.status)) ||
+      !isText(availabilityVerification.checkedAt) ||
+      !Number.isFinite(Date.parse(availabilityVerification.checkedAt))) {
+    return false;
+  }
+  return availabilityVerification.httpStatus === undefined ||
+    (Number.isInteger(availabilityVerification.httpStatus) &&
+      Number(availabilityVerification.httpStatus) >= 100 &&
+      Number(availabilityVerification.httpStatus) <= 599);
+}
+
 export type AnalysisOutcome =
   | { status: "success"; result: OpportunityAnalysisResponse }
   | { status: "error"; message: string; retryAfter?: number };
@@ -45,7 +108,10 @@ export async function requestAnalysis(
       };
     }
 
-    const result: OpportunityAnalysisResponse = await response.json();
+    const result: unknown = await response.json();
+    if (!isAnalysisResponse(result)) {
+      return { status: "error", message: "The analysis response had an unexpected format. Try again." };
+    }
     if (
       result.opportunity.sourceProvider !== opportunity.sourceProvider ||
       result.opportunity.employer !== opportunity.companyName ||

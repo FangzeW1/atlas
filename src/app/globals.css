@@ -136,3 +136,180 @@ blockquote { border-inline-start: 2px solid var(--accent); padding-inline-start:
 .saved-page { padding-bottom: 3rem; }
 .saved-page .card-heading h2 { font-size: clamp(1.2rem, 3vw, 1.55rem); }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Discovery workspace: keep secondary pages at their existing widths. */
+.discovery-shell { width: min(100% - 2rem, 87.5rem); }
+.discovery-workspace { display: grid; grid-template-columns: minmax(17rem, 19rem) minmax(0, 1fr); gap: clamp(1rem, 2vw, 2rem); align-items: start; padding-bottom: 3rem; }
+.discovery-sidebar, .discovery-workspace > .results { min-width: 0; }
+.discovery-sidebar .filter-grid, .discovery-sidebar .profile-grid { grid-template-columns: minmax(0, 1fr); }
+.discovery-sidebar .filters, .discovery-sidebar .profile { padding: 1rem; }
+.discovery-workspace > .results { padding-block: 0; }
+@media (max-width: 56rem) {
+  .discovery-workspace { grid-template-columns: minmax(0, 1fr); }
+  .discovery-sidebar .filter-grid, .discovery-sidebar .profile-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 32rem) {
+  .discovery-sidebar .filter-grid, .discovery-sidebar .profile-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+.discovery-shell .intro { padding-block: clamp(1.25rem, 3vw, 2rem) 1.25rem; }
+.results-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem 1rem; margin-bottom: .75rem; }
+.results-heading .results-status { margin: 0; }
+.discovery-workspace .cards { margin-top: .75rem; }
+
+/* Refined discovery visual system */
+:root {
+  --ink: #192d35;
+  --muted: #52636c;
+  --accent: #12645c;
+  --line: #d8e1e3;
+  --wash: #eef5f4;
+}
+body { background: #f4f7f8; }
+.discovery-shell .intro h1 { font-size: clamp(1.85rem, 3.5vw, 2.65rem); letter-spacing: -.035em; }
+.discovery-shell .intro p { font-size: 1rem; margin-top: .4rem; }
+.discovery-workspace .panel { border-radius: .65rem; box-shadow: 0 1px 2px #192d3508; }
+.discovery-sidebar h2, .results-heading h2 { font-size: 1.15rem; }
+.discovery-sidebar label { font-size: .85rem; }
+.discovery-sidebar .filter-grid { gap: .7rem; margin-block: .8rem; }
+.discovery-sidebar input, .discovery-sidebar select, .discovery-sidebar textarea { font-weight: 400; border-color: #a9b8bd; }
+.discovery-sidebar .actions { gap: .5rem; }
+.discovery-workspace .opportunity { padding: clamp(1rem, 2vw, 1.25rem); }
+.discovery-workspace .card-heading h3 { font-size: clamp(1.15rem, 2vw, 1.35rem); }
+.discovery-workspace .facts { margin-block: .8rem; }
+.discovery-workspace .evidence { padding: .65rem .85rem; }
+.discovery-workspace .card-actions { gap: .5rem .85rem; margin-top: .8rem; font-size: .88rem; }
+.discovery-workspace .source { color: var(--muted); }
+.discovery-workspace .analyze-button { margin-inline-start: auto; }
+.discovery-workspace .cards { gap: .75rem; }
+@media (max-width: 32rem) {
+  .discovery-workspace .analyze-button { margin-inline-start: 0; width: 100%; }
+}
+
+.action-icon { width: 1.05em; height: 1.05em; flex: none; vertical-align: -.15em; }
+.card-tools { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: .5rem; }
+.card-tools button, .card-tools a { font-size: .85rem; }
+.card-tools button, .card-tools a, .card-actions button, .card-actions a { display: inline-flex; align-items: center; justify-content: center; gap: .35rem; }
+.discovery-workspace .facts { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; }
+.discovery-workspace .facts dd { display: flex; align-items: center; gap: .4rem; color: var(--muted); }
+.discovery-workspace .card-actions a { min-height: 2.75rem; border: 1px solid #899e9e; border-radius: .45rem; padding: .5rem .8rem; text-decoration: none; }
+.discovery-workspace .card-actions a:hover { background: var(--wash); }
+@media (max-width: 40rem) {
+  .discovery-workspace .card-heading { flex-wrap: wrap; }
+  .card-tools { justify-content: flex-start; }
+}
+
+/* Compact controls and account navigation. */
+.account-nav > a { display: inline-flex; align-items: center; gap: .4rem; padding: .45rem .65rem; border-radius: .4rem; text-decoration: none; font-size: .9rem; font-weight: 600; }
+.account-nav > a:hover { background: var(--wash); }
+.account-nav .account-link span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.discovery-sidebar .filter-grid { gap: .55rem; margin-block: .65rem .85rem; }
+.discovery-sidebar label { gap: .25rem; }
+.discovery-sidebar input, .discovery-sidebar select { min-height: 2.5rem; padding-block: .4rem; }
+.discovery-sidebar .actions button { display: inline-flex; align-items: center; justify-content: center; gap: .35rem; flex: 1 1 auto; font-size: .85rem; }
+.discovery-sidebar .profile .muted, .discovery-sidebar .profile-guidance { font-size: .85rem; }
+
+.mobile-control { display: none; }
+@media (max-width: 56rem) {
+  .discovery-sidebar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
+  .mobile-control { display: block; font-size: .9rem; padding-inline: .5rem; }
+  .mobile-control-panel { display: none; grid-column: 1 / -1; }
+  .mobile-control-panel.is-open { display: block; }
+  .discovery-sidebar > .mobile-control { grid-row: 1; }
+  .discovery-sidebar .profile { margin-top: 0; }
+}
+
+/* Compact opportunity cards on phones without shrinking touch targets. */
+@media (max-width: 40rem) {
+  .discovery-workspace .opportunity { padding: .85rem; }
+  .discovery-workspace .card-heading { gap: .45rem; }
+  .discovery-workspace .card-heading > div:first-child { min-width: 0; flex: 1 1 100%; }
+  .discovery-workspace .card-tools { width: 100%; justify-content: space-between; }
+  .discovery-workspace .card-tools button { padding-inline: .65rem; }
+  .discovery-workspace .facts { margin-block: .65rem; gap: .35rem .8rem; }
+  .discovery-workspace .evidence { padding: .65rem; gap: .6rem; }
+  .discovery-workspace .evidence p { font-size: .85rem; }
+  .discovery-workspace .card-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem; }
+  .discovery-workspace .card-actions > * { min-width: 0; margin: 0; width: 100%; padding-inline: .4rem; text-align: center; font-size: .82rem; }
+  .discovery-workspace .card-actions > .analyze-button:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+
+.pagination { display: grid; justify-items: center; gap: .65rem; margin-block: 1.5rem; }
+.pagination p { margin: 0; color: var(--muted); font-size: .9rem; }
+.pagination-buttons, .page-item { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: .4rem; }
+.pagination-buttons button { min-width: 2.75rem; min-height: 2.75rem; padding: .4rem .65rem; }
+.pagination-buttons button:disabled { opacity: .55; cursor: not-allowed; }
+#results-title { scroll-margin-top: 1rem; }
+
+/* Opportunity assessment */
+.analysis-result .analysis-alignment {
+  padding: 1rem;
+  background: #f0f7f6;
+  border: 1px solid #d5e5e2;
+  border-radius: .65rem;
+  margin-block: 1rem;
+}
+.analysis-result .analysis-alignment h5 { margin-top: 0; }
+.analysis-result .assessment-list { display: grid; gap: .65rem; }
+.analysis-result .assessment-item {
+  display: grid;
+  gap: .35rem;
+  padding: .8rem 1rem;
+  border: 1px solid #d5dfe1;
+  border-radius: .6rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.analysis-result .assessment-status { font-size: .875rem; color: #52636c; }
+.analysis-result .assessment-status.supported { color: #12645c; font-weight: 600; }
+.analysis-result .assessment-evidence summary {
+  cursor: pointer;
+  color: #12645c;
+  font-size: .875rem;
+  width: fit-content;
+  padding-block: .25rem;
+}
+.analysis-result .assessment-evidence summary:focus-visible {
+  outline: 2px solid #12645c;
+  outline-offset: 3px;
+}
+@media (max-width: 40rem) {
+  .analysis-result { font-size: .875rem; line-height: 1.5; }
+  .analysis-result h4, .analysis-result h5 { font-size: 1rem; }
+  .analysis-result .assessment-item > strong { font-size: .9375rem; line-height: 1.4; }
+  .analysis-result .assessment-status { font-size: .75rem; }
+  .analysis-result .assessment-item, .analysis-result .analysis-alignment { padding: .65rem; }
+  .analysis-result .assessment-list { gap: .5rem; }
+  .analysis-result .analysis-alignment { margin-block: .75rem; }
+  .analysis-result .assessment-evidence summary { font-size: .8125rem; min-height: 2.75rem; padding-block: .65rem; }
+  .analysis-result blockquote { font-size: .875rem; }
+}
+
+.results-heading .pagination-top { margin: 0; justify-items: end; gap: 0; }
+@media (max-width: 40rem) {
+  .results-heading .pagination-top { width: 100%; justify-items: center; }
+}
+
+/* Keep completed analysis available without occupying browsing space. */
+.analysis-disclosure { margin-top: .5rem; }
+.analysis-disclosure .analysis-toggle { min-height: 2.75rem; font-size: .875rem; }
+.analysis-disclosure .analysis-result { margin-top: .65rem; }
+.analysis-disclosure .analysis-result + .analysis-toggle { margin-top: .75rem; }
+
+/* Keep the disclosure beside Analyze on desktop and beside status on phones. */
+.discovery-workspace .card-actions > .analysis-status { flex: 0 0 100%; margin: 0; font-size: .92rem; }
+.discovery-workspace .card-actions > .analysis-status:empty { display: none; }
+.discovery-workspace .card-actions > .analysis-toggle { min-height: 2.75rem; }
+@media (max-width: 40rem) {
+  .discovery-workspace .card-actions > .analysis-status { grid-column: 1 / -1; text-align: start; }
+  .discovery-workspace .card-actions:has(> .analysis-toggle) > .analysis-status { grid-column: 1; grid-row: auto; order: 1; align-self: center; }
+  .discovery-workspace .card-actions > .analysis-toggle { grid-column: 2; order: 2; }
+  .discovery-workspace .card-actions > .analyze-button:nth-child(odd) { grid-column: 1 / -1; }
+}
+
+@media (min-width: 40.001rem) {
+  .discovery-workspace .card-actions > .analyze-button { order: 2; }
+  .discovery-workspace .card-actions > .analysis-toggle { order: 1; margin-inline-start: auto; }
+  .discovery-workspace .card-actions:has(> .analysis-toggle) > .analyze-button { margin-inline-start: 0; }
+  .discovery-workspace .card-actions > .analysis-status { order: 3; }
+}

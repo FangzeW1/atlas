@@ -1,3 +1,4 @@
+import { deadlineDate } from "../lib/deadline";
 import type { AvailabilityVerification, DeadlineEvidence, OpportunityAnalysisResponse } from "../lib/types";
 
 export function ApplicationPageEvidence({ check }: { check: AvailabilityVerification }) {
@@ -16,9 +17,13 @@ export function ApplicationPageEvidence({ check }: { check: AvailabilityVerifica
 }
 
 export function ApplicationDeadline({ evidence }: { evidence: DeadlineEvidence }) {
-  return evidence.status === "explicit"
-    ? <blockquote>{evidence.supportingText}</blockquote>
-    : <p>Unknown · No explicit deadline detected in the listing.</p>;
+  const date = deadlineDate(evidence);
+  if (evidence.status === "not-detected") return <p>Unknown · No deadline evidence detected in the listing.</p>;
+  return <><p>{evidence.status === "rolling" ? "Rolling applications" : date ? (date < new Date().toISOString().slice(0, 10) ? "Past deadline · " : "Published deadline · ") + date : "Published deadline · Date not normalized"}</p><blockquote>{evidence.supportingText}</blockquote></>;
+}
+
+function displayLabel(value: string): string {
+  return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
 function Excerpt({ label, text }: { label: string; text: string }) {
@@ -32,63 +37,64 @@ function Excerpt({ label, text }: { label: string; text: string }) {
 
 export function AnalysisResult({ result }: { result: OpportunityAnalysisResponse }) {
   const { analysis, deadlineEvidence, availabilityVerification } = result;
+  const statusLabels = {
+    supported: "Supported match",
+    partial: "Partially supported",
+    unknown: "Not established by your profile",
+    "potential-mismatch": "Potential mismatch",
+  } as const;
+  const classificationLabels = {
+    required: "Required",
+    preferred: "Preferred",
+    unspecified: "Requirement not classified",
+  } as const;
   return (
     <div className="analysis-result">
-      <h4>AI interpretation</h4>
-      <p className="muted">Based on the profile submitted for this analysis. AI interpretations can be mistaken.</p>
-      <h5>Career alignment</h5>
-      <p>{analysis.careerAlignmentExplanation}</p>
-
-      <h5>Matching skills and experience</h5>
-      {analysis.matchingSkillsAndExperience.length ? (
-        <ul>
-          {analysis.matchingSkillsAndExperience.map((match, index) => (
-            <li key={index}>
-              <strong>{match.item}</strong>
-              <Excerpt label="Profile excerpt" text={match.profileExcerpt} />
-              <Excerpt label="Listing excerpt" text={match.jobExcerpt} />
-            </li>
+      <h4>Opportunity analysis</h4>
+      <p className="muted">AI-assisted interpretation of your submitted profile. Refer to the original listing for authoritative requirements.</p>
+      <section className="analysis-alignment">
+        <h5>Career alignment</h5>
+        <p>{analysis.careerAlignmentExplanation}</p>
+      </section>
+      <h5>Qualification assessment</h5>
+      {analysis.qualificationAssessments.length ? (
+        <div className="assessment-list">
+          {analysis.qualificationAssessments.map(({ requirement, classification, status, explanation, jobExcerpt, profileExcerpt }) => (
+            <div className="assessment-item" key={jobExcerpt}>
+              <strong>{displayLabel(requirement)}</strong>
+              <span className={status === "supported" ? "assessment-status supported" : "assessment-status"}>
+                {classificationLabels[classification]} · {statusLabels[status]}
+              </span>
+              <p>{explanation}</p>
+              <details className="assessment-evidence">
+                <summary>View evidence</summary>
+                <Excerpt label="Listing excerpt" text={jobExcerpt} />
+                {profileExcerpt && <Excerpt label="Profile excerpt" text={profileExcerpt} />}
+              </details>
+            </div>
           ))}
-        </ul>
-      ) : <p>No matches identified in this analysis.</p>}
-
-      <h5>Qualification requirements</h5>
-      {analysis.qualificationRequirements.length ? (
-        <ul>
-          {analysis.qualificationRequirements.map((qualification, index) => (
-            <li key={index}>
-              <strong>{qualification.requirement}</strong>
-              <Excerpt label="Listing excerpt" text={qualification.jobExcerpt} />
-            </li>
+        </div>
+      ) : <p>No explicit qualifications identified in this analysis.</p>}
+      <h5>Other demonstrated strengths</h5>
+      {analysis.otherDemonstratedStrengths.length ? (
+        <div className="assessment-list">
+          {analysis.otherDemonstratedStrengths.map((match, index) => (
+            <div className="assessment-item" key={index}>
+              <strong>{displayLabel(match.item)}</strong>
+              <details className="assessment-evidence">
+                <summary>View evidence</summary>
+                <Excerpt label="Profile excerpt" text={match.profileExcerpt} />
+                <Excerpt label="Listing excerpt" text={match.jobExcerpt} />
+              </details>
+            </div>
           ))}
-        </ul>
-      ) : <p>No qualification requirements identified in this analysis.</p>}
-
-      <h5>Potential gaps</h5>
-      {analysis.potentialGaps.length ? (
-        <ul>
-          {analysis.potentialGaps.map((gap, index) => (
-            <li key={index}>
-              <strong>{gap.requirement}</strong>
-              <p>{gap.status === "not-mentioned" ? "Not mentioned in the submitted profile." : "Potential mismatch with the submitted profile."}</p>
-              <Excerpt label="Listing excerpt" text={gap.jobExcerpt} />
-              {gap.profileExcerpt !== null && <Excerpt label="Profile excerpt" text={gap.profileExcerpt} />}
-            </li>
-          ))}
-        </ul>
-      ) : <p>No gaps identified in this analysis.</p>}
-
-      <h5>Uncertainties</h5>
-      {analysis.importantUncertainties.length ? (
+        </div>
+      ) : <p>No additional supported matches identified.</p>}
+      {analysis.importantUncertainties.length > 0 && <>
+        <h5>Points to clarify</h5>
         <ul>{analysis.importantUncertainties.map((item, index) => <li key={index}>{item}</li>)}</ul>
-      ) : <p>No uncertainties reported in this analysis.</p>}
-
-      <h5>Supporting excerpts</h5>
-      {analysis.supportingExcerpts.length ? (
-        <ul>{analysis.supportingExcerpts.map((text, index) => <li key={index}><blockquote>{text}</blockquote></li>)}</ul>
-      ) : <p>No additional excerpts returned.</p>}
-
-      <h4>Independent evidence from this request</h4>
+      </>}
+      <h4>Independent application evidence</h4>
       <div className="evidence">
         <div>
           <h5>Application deadline</h5>
@@ -97,7 +103,7 @@ export function AnalysisResult({ result }: { result: OpportunityAnalysisResponse
         <div>
           <h5>Application page</h5>
           <p><ApplicationPageEvidence check={availabilityVerification} /></p>
-          <p className="muted">Hiring status is unknown.</p>
+          <p className="muted">Page checks confirm reachability, not whether hiring is ongoing.</p>
         </div>
       </div>
     </div>

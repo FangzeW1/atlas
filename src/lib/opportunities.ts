@@ -1,3 +1,4 @@
+import { normalizeWorkplace, normalizeEmployment } from "./classification";
 import type { Opportunity, OpportunityFilters } from "./types";
 
 const INTERNSHIP_TERM = /\bintern(?:ship)?s?\b/i;
@@ -17,11 +18,12 @@ function matchesEmploymentType(
   opportunity: Opportunity,
   filter: string,
 ): boolean {
+  if (filter.toLowerCase() === "unknown") return !opportunity.employmentType && !isInternship(opportunity);
   if (INTERNSHIP_TERM.test(filter)) {
     return isInternship(opportunity);
   }
 
-  return matchesText(opportunity.employmentType, filter);
+  return normalizeEmployment(opportunity.employmentType)?.toLowerCase() === normalizeEmployment(filter)?.toLowerCase();
 }
 
 export function filterOpportunities(
@@ -58,7 +60,7 @@ export function filterOpportunities(
 
     if (
       workplaceType &&
-      !matchesText(opportunity.workplaceType, workplaceType)
+      (workplaceType.toLowerCase() === "unknown" ? normalizeWorkplace(opportunity.workplaceType) !== null : normalizeWorkplace(opportunity.workplaceType) !== normalizeWorkplace(workplaceType) || normalizeWorkplace(workplaceType) === null)
     ) {
       return false;
     }
