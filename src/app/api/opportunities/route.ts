@@ -21,6 +21,7 @@ export async function GET(request: Request) {
     workplaceType: readFilter(searchParams, "workplaceType"),
     careerKeyword: readFilter(searchParams, "careerKeyword"),
     industry: readFilter(searchParams, "industry"),
+    deadline: readFilter(searchParams, "deadline"),
   };
   const results = await Promise.all(
     EMPLOYERS.map(async (employer) => {
@@ -78,7 +79,14 @@ export async function GET(request: Request) {
   }
 
   const today = new Date().toISOString().slice(0, 10);
-  opportunities.sort((a, b) => compareDeadlines(a.deadlineEvidence, b.deadlineEvidence, today));
+  const sort = readFilter(searchParams, "sort");
+  if (sort === "newest") {
+    opportunities.sort((a, b) => (b.listingCreatedAt ?? "").localeCompare(a.listingCreatedAt ?? ""));
+  } else if (sort === "employer") {
+    opportunities.sort((a, b) => a.companyName.localeCompare(b.companyName) || a.title.localeCompare(b.title));
+  } else {
+    opportunities.sort((a, b) => compareDeadlines(a.deadlineEvidence, b.deadlineEvidence, today));
+  }
 
   return Response.json({
     retrievedAt: new Date().toISOString(),
