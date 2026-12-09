@@ -53,6 +53,7 @@ function normalizePosting(
           .filter((value): value is string => value !== null && value !== location)
       : null;
 
+  const classificationDescription = [posting.descriptionPlain, posting.openingPlain, posting.additionalPlain].map(optionalString).filter(Boolean).join("\n");
   return {
     sourceProvider: employer.provider,
     boardId: employer.boardId,
@@ -63,8 +64,8 @@ function normalizePosting(
     additionalLocations,
     country:
       optionalString(posting.country) ?? optionalString(categories?.country),
-    employmentType: normalizeEmployment(optionalString(categories?.commitment)) ?? inferEmployment(title, optionalString(posting.descriptionPlain)),
-    workplaceType: normalizeWorkplace(optionalString(posting.workplaceType)) ?? inferWorkplace(title, location, optionalString(posting.descriptionPlain)),
+    employmentType: normalizeEmployment(optionalString(categories?.commitment)) ?? inferEmployment(title, classificationDescription),
+    workplaceType: normalizeWorkplace(optionalString(posting.workplaceType)) ?? inferWorkplace(title, location, classificationDescription),
     listingCreatedAt: toIsoTimestamp(posting.createdAt),
     description: optionalString(posting.descriptionPlain),
     deadlineEvidence: detectApplicationDeadline(
