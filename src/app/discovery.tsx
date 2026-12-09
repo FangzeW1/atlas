@@ -10,10 +10,11 @@ import type {
   OpportunityFilters,
 } from "@/lib/types";
 
-import { prepareCareerProfile, serializeAnalysisRequest, type ProfileDraft } from "@/lib/career-profile";
+import { prepareCareerProfile, serializeAnalysisRequest } from "@/lib/career-profile";
 import { requestAnalysis, type AnalysisOutcome } from "@/lib/request-analysis";
 import { AnalysisResult, ApplicationDeadline, ApplicationPageEvidence } from "./analysis-result";
 import { CareerProfileForm } from "./career-profile-form";
+import { useCareerProfile } from "./use-career-profile";
 
 function opportunityKey(opportunity: Opportunity) {
   return JSON.stringify([opportunity.sourceProvider, opportunity.companyName, opportunity.sourceId]);
@@ -61,9 +62,8 @@ export function Discovery() {
   const [search, setSearch] = useState({ query: "" });
   const [state, setState] = useState<SearchState>({ status: "loading" });
 
-  const [draft, setDraft] = useState<ProfileDraft>({
-    careerInterests: "", skills: "", experience: "", education: "",
-  });
+  const profile = useCareerProfile();
+  const { draft } = profile;
   const prepared = prepareCareerProfile(draft);
   const [analysis, setAnalysis] = useState<{ key: string; state: CardAnalysis } | null>(null);
   const analysisInFlight = useRef(false);
@@ -209,7 +209,9 @@ export function Discovery() {
       </div>
       <button className="secondary mobile-control" type="button" aria-expanded={profileOpen} aria-controls="discovery-profile" onClick={() => setProfileOpen(!profileOpen)}>Career profile {profileOpen ? "−" : "+"}</button>
       <div id="discovery-profile" className={`mobile-control-panel ${profileOpen ? "is-open" : ""}`}>
-      <CareerProfileForm draft={draft} onChange={setDraft} error={prepared.error} />
+      <CareerProfileForm draft={draft} onChange={profile.change} error={prepared.error}
+        mode={profile.mode} message={profile.message} permanent={profile.permanent}
+        onRetry={profile.retry} onDelete={profile.remove} />
       </div>
       </aside>
       <section className="results" aria-labelledby="results-title">

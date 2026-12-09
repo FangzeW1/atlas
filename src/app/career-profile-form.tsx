@@ -4,18 +4,31 @@ export function CareerProfileForm({
   draft,
   onChange,
   error,
+  mode,
+  message,
+  permanent,
+  onRetry,
+  onDelete,
 }: {
   draft: ProfileDraft;
   onChange: (draft: ProfileDraft) => void;
   error?: string;
+  mode: "loading" | "temporary" | "ready" | "saving" | "saved" | "error" | "deleting";
+  message: string;
+  permanent: boolean;
+  onRetry: () => void;
+  onDelete: () => void;
 }) {
   const limits = analysisRequestLimits;
   return (
     <form className="panel profile" aria-labelledby="profile-title" aria-describedby="profile-disclosure"
       autoComplete="off" onSubmit={(event) => event.preventDefault()}>
-      <h2 id="profile-title">Temporary career profile</h2>
+      <fieldset disabled={mode === "loading" || mode === "deleting" || (mode === "error" && !permanent)} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+      <h2 id="profile-title">{permanent ? "Your career profile" : "Career profile"}</h2>
       <p id="profile-disclosure" className="muted">
-        Your entries stay in this page until you reload or leave. ATLAS sends your profile to Groq when you choose Analyze relevance.
+        {permanent
+          ? "Signed-in profiles save automatically to your account and are available on other devices. ATLAS sends your profile to Groq only when you choose Analyze relevance."
+          : "When signed out, entries stay in this page until you reload or leave. Sign in to keep a permanent profile. ATLAS sends your profile to Groq only when you choose Analyze relevance."}
       </p>
       <div className="profile-grid">
         <label>
@@ -43,7 +56,18 @@ export function CareerProfileForm({
       <p className="profile-guidance">
         Your career profile is used to personalize opportunity analysis. Select <strong>Analyze relevance</strong> on any listing to see how it matches your interests and skills.
       </p>
-      <p id="profile-status" className="profile-status" role="status">{error}</p>
+      </fieldset>
+      <p id="profile-status" className="profile-status" role="status" aria-live="polite">
+        {mode === "loading" ? "Loading account profile…" :
+          mode === "saving" ? "Saving profile…" :
+          mode === "saved" ? "Profile saved." :
+          mode === "deleting" ? "Deleting profile…" :
+          mode === "temporary" ? "Temporary profile — not saved to your account." :
+          mode === "error" ? message : message || (permanent ? "Changes save automatically." : "")}
+        {error && <span> {error}</span>}
+      </p>
+      {mode === "error" && <button className="secondary" type="button" onClick={onRetry}>{permanent ? "Retry save" : "Retry loading"}</button>}
+      {permanent && mode !== "deleting" && <button className="secondary" type="button" onClick={onDelete}>Delete permanent profile</button>}
     </form>
   );
 }
