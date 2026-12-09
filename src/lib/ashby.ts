@@ -37,15 +37,21 @@ export async function retrieveAshbyOpportunities(employer: Employer): Promise<Bo
           !sourceId || !/^[a-z0-9_-]{1,200}$/i.test(sourceId)) {
         return { ok: false, error: "Invalid Ashby posting URL." };
       }
-      const applyUrl = string(job.applyUrl);
-      if (applyUrl) {
-        const application = new URL(applyUrl);
-        const parts = application.pathname.split("/").filter(Boolean);
-        if (application.protocol !== "https:" || application.hostname !== "jobs.ashbyhq.com" ||
-            application.username || application.password || application.port ||
-            parts[0] !== employer.boardId || parts[1] !== sourceId ||
-            !((parts.length === 2) || (parts.length === 3 && ["apply", "application"].includes(parts[2])))) {
-          return { ok: false, error: "Invalid Ashby application URL." };
+      const suppliedApplyUrl = string(job.applyUrl);
+      let trustedApplyUrl: string | null = null;
+      if (suppliedApplyUrl) {
+        try {
+          const application = new URL(suppliedApplyUrl);
+          const parts = application.pathname.split("/").filter(Boolean);
+          if (application.protocol === "https:" && application.hostname === "jobs.ashbyhq.com" &&
+              !application.username && !application.password && !application.port &&
+              parts[0] === employer.boardId && parts[1] === sourceId &&
+              (parts.length === 2 || (parts.length === 3 &&
+                ["apply", "application"].includes(parts[2])))) {
+            trustedApplyUrl = suppliedApplyUrl;
+          }
+        } catch {
+          // Preserve the trustworthy job listing even if its application link is malformed.
         }
       }
       const description = string(job.descriptionPlain);
@@ -60,7 +66,7 @@ export async function retrieveAshbyOpportunities(employer: Employer): Promise<Bo
         workplaceType: normalizeWorkplace(string(job.workplaceType)),
         listingCreatedAt: string(job.publishedAt), description,
         deadlineEvidence: detectApplicationDeadline(description),
-        sourceUrl, applicationUrl: applyUrl,
+        sourceUrl, applicationUrl: trustedApplyUrl,
       });
     }
     return { ok: true, opportunities };
