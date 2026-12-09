@@ -1,4 +1,4 @@
-import { normalizeEmployment, normalizeWorkplace, inferEmployment, inferWorkplace } from "./classification";
+import { classifyEmployment, classifyWorkplace } from "./classification";
 import type { Employer } from "./companies";
 import { detectApplicationDeadline } from "./deadline";
 import type { Opportunity } from "./types";
@@ -54,6 +54,8 @@ function normalizePosting(
       : null;
 
   const classificationDescription = [posting.descriptionPlain, posting.openingPlain, posting.additionalPlain].map(optionalString).filter(Boolean).join("\n");
+  const employmentEvidence = classifyEmployment(optionalString(categories?.commitment), title, classificationDescription);
+  const workplaceEvidence = classifyWorkplace(optionalString(posting.workplaceType), title, location, classificationDescription);
   return {
     sourceProvider: employer.provider,
     boardId: employer.boardId,
@@ -64,8 +66,10 @@ function normalizePosting(
     additionalLocations,
     country:
       optionalString(posting.country) ?? optionalString(categories?.country),
-    employmentType: normalizeEmployment(optionalString(categories?.commitment)) ?? inferEmployment(title, classificationDescription),
-    workplaceType: normalizeWorkplace(optionalString(posting.workplaceType)) ?? inferWorkplace(title, location, classificationDescription),
+    employmentType: employmentEvidence.value,
+    employmentEvidence,
+    workplaceType: workplaceEvidence.value,
+    workplaceEvidence,
     listingCreatedAt: toIsoTimestamp(posting.createdAt),
     description: optionalString(posting.descriptionPlain),
     deadlineEvidence: detectApplicationDeadline(

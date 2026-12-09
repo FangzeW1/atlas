@@ -5,6 +5,8 @@ export type DeadlineEvidence =
   | { status: "priority" | "conditional" | "rolling" | "open-until-filled"; supportingText: string }
   | { status: "not-detected"; supportingText: null };
 
+import type { ClassificationEvidence } from "./classification";
+
 export type Opportunity = {
   sourceProvider: OpportunityProvider;
   boardId: string;
@@ -16,7 +18,9 @@ export type Opportunity = {
   additionalLocations: string[] | null;
   country: string | null;
   employmentType: string | null;
+  employmentEvidence?: ClassificationEvidence;
   workplaceType: string | null;
+  workplaceEvidence?: ClassificationEvidence;
   listingCreatedAt: string | null;
   description: string | null;
   deadlineEvidence: DeadlineEvidence;

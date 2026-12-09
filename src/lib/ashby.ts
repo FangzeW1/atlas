@@ -1,4 +1,4 @@
-import { normalizeEmployment, normalizeWorkplace, inferEmployment, inferWorkplace } from "./classification";
+import { classifyEmployment, classifyWorkplace } from "./classification";
 import type { Employer } from "./companies";
 import type { BoardResult } from "./providers";
 import type { Opportunity } from "./types";
@@ -57,13 +57,17 @@ export async function retrieveAshbyOpportunities(employer: Employer): Promise<Bo
       const description = string(job.descriptionPlain);
       const address = record(job.address) && record(job.address.postalAddress) ? job.address.postalAddress : null;
       const additionalLocations = Array.isArray(job.secondaryLocations) ? job.secondaryLocations.flatMap(item => record(item) && string(item.location) ? [string(item.location)!] : []) : [];
+      const employmentEvidence = classifyEmployment(string(job.employmentType), title, description);
+      const workplaceEvidence = classifyWorkplace(string(job.workplaceType), title, string(job.location), description);
       opportunities.push({
         sourceProvider: employer.provider, boardId: employer.boardId, sourceId,
         companyName: employer.name, title, location: string(job.location),
         additionalLocations: additionalLocations.length ? additionalLocations : null,
         country: address ? string(address.addressCountry) : null,
-        employmentType: normalizeEmployment(string(job.employmentType)) ?? inferEmployment(title, description),
-        workplaceType: normalizeWorkplace(string(job.workplaceType)) ?? inferWorkplace(title, string(job.location), description),
+        employmentType: employmentEvidence.value,
+        employmentEvidence,
+        workplaceType: workplaceEvidence.value,
+        workplaceEvidence,
         listingCreatedAt: string(job.publishedAt), description,
         deadlineEvidence: detectApplicationDeadline(description),
         sourceUrl, applicationUrl: trustedApplyUrl,

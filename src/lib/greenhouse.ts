@@ -1,4 +1,4 @@
-import { inferEmployment, inferWorkplace, normalizeEmployment, normalizeWorkplace } from "./classification";
+import { classifyEmployment, classifyWorkplace, normalizeEmployment, normalizeWorkplace } from "./classification";
 import type { Employer } from "./companies";
 import type { BoardResult } from "./providers";
 import type { Opportunity } from "./types";
@@ -138,13 +138,19 @@ export async function retrieveGreenhouseOpportunities(employer: Employer): Promi
       }
       const description = plainText(string(job.content));
       const sourceUrl = string(job.absolute_url);
+      const title = string(job.title)!;
+      const location = record(job.location) ? string(job.location.name) : null;
+      const employmentEvidence = classifyEmployment(metadataClassification(job.metadata, ["employment type", "job type", "employment status"], normalizeEmployment), title, description);
+      const workplaceEvidence = classifyWorkplace(metadataClassification(job.metadata, ["workplace type", "work arrangement", "work model"], normalizeWorkplace), title, location, description);
       opportunities.push({
         sourceProvider: employer.provider, boardId: employer.boardId, sourceId: String(job.id),
-        companyName: employer.name, title: string(job.title)!,
-        location: record(job.location) ? string(job.location.name) : null,
+        companyName: employer.name, title,
+        location,
         additionalLocations: null, country: null,
-        employmentType: metadataClassification(job.metadata, ["employment type", "job type", "employment status"], normalizeEmployment) ?? inferEmployment(string(job.title)!, description),
-        workplaceType: metadataClassification(job.metadata, ["workplace type", "work arrangement", "work model"], normalizeWorkplace) ?? inferWorkplace(string(job.title)!, record(job.location) ? string(job.location.name) : null, description),
+        employmentType: employmentEvidence.value,
+        employmentEvidence,
+        workplaceType: workplaceEvidence.value,
+        workplaceEvidence,
         listingCreatedAt: null, description, deadlineEvidence: greenhousePublishedDeadline(job.application_deadline) ?? detectApplicationDeadline(description),
         sourceUrl, applicationUrl: sourceUrl,
       });

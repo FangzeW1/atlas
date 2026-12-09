@@ -47,7 +47,7 @@ const fields = [
     ["part-time", "Part-time"],
     ["contract", "Contract"],
     ["temporary", "Temporary"],
-    ["unknown", "Unknown"],
+    ["unknown", "Not specified"],
   ]],
   ["workplaceType", "Workplace type", [
     ["on-site", "On-site"],
@@ -360,8 +360,8 @@ function OpportunityCard({ opportunity, analysis, analysisDisabled, onAnalyze, s
 
       <dl className="facts">
         <div><dt className="sr-only">Location</dt><dd><ActionIcon name="location" />{locations.join(" · ") || opportunity.country || "Unknown"}</dd></div>
-        <div><dt className="sr-only">Employment type</dt><dd><ActionIcon name="briefcase" />{opportunity.employmentType ?? "Unknown"}</dd></div>
-        <div><dt className="sr-only">Workplace type</dt><dd><ActionIcon name="building" />{opportunity.workplaceType ? opportunity.workplaceType.charAt(0).toUpperCase() + opportunity.workplaceType.slice(1) : "Unknown"}</dd></div>
+        <div><dt className="sr-only">Employment type</dt><dd><ActionIcon name="briefcase" />{opportunity.employmentType ?? "Not specified"}</dd></div>
+        <div><dt className="sr-only">Workplace type</dt><dd><ActionIcon name="building" />{opportunity.workplaceType ? opportunity.workplaceType.charAt(0).toUpperCase() + opportunity.workplaceType.slice(1) : "Not specified"}</dd></div>
       </dl>
 
       <div className="evidence">

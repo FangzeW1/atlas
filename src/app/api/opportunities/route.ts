@@ -99,6 +99,18 @@ export async function GET(request: Request) {
     pastPublishedDate: opportunities.filter(o => !!deadlineDate(o.deadlineEvidence) && deadlineDate(o.deadlineEvidence)! < today).length,
   };
 
+  // Server-only diagnostics: never include evidence excerpts or coverage in public API payloads.
+  const coverage = Object.values(retrievedOpportunities.reduce((byProvider, job) => {
+    const key = job.sourceProvider;
+    const stat = byProvider[key] ??= { provider: key, total: 0, employmentSpecified: 0, workplaceSpecified: 0, conflicts: 0 };
+    stat.total++;
+    if (job.employmentType) stat.employmentSpecified++;
+    if (job.workplaceType) stat.workplaceSpecified++;
+    if (job.employmentEvidence?.conflict || job.workplaceEvidence?.conflict) stat.conflicts++;
+    return byProvider;
+  }, {} as Record<string, { provider: string; total: number; employmentSpecified: number; workplaceSpecified: number; conflicts: number }>));
+  if (process.env.ATLAS_METADATA_DIAGNOSTICS === "1") console.info("[metadata-coverage]", JSON.stringify(coverage));
+
   return Response.json({
     retrievedAt: new Date().toISOString(),
     deadlineStats,
@@ -106,6 +118,6 @@ export async function GET(request: Request) {
     retrievedCount: retrievedOpportunities.length,
     filteredCount: opportunities.length,
     employers: employerStatuses,
-    opportunities,
+    opportunities: opportunities.map(({ employmentEvidence: _employmentEvidence, workplaceEvidence: _workplaceEvidence, ...job }) => job),
   });
 }
