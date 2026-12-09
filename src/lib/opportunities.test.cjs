@@ -1086,3 +1086,82 @@ test("source registry includes vetted non-technical employers across industries"
   }
   assert.equal(new Set(EMPLOYERS.map(e => e.provider + ":" + e.boardId)).size, EMPLOYERS.length);
 });
+
+
+test("Greenhouse uses official per-job application_deadline when board list omits it", async t => {
+  const { retrieveDiscoveryBoard } = require("./discovery-boards");
+  const url = "https://boards-api.greenhouse.io/v1/boards/planetlabs/jobs?content=true";
+  const detail = "https://boards-api.greenhouse.io/v1/boards/planetlabs/jobs/785001";
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async requested => {
+    calls.push(requested);
+    if (requested === url) return Response.json({ jobs: [{
+      id: 785001, title: "Data Fellow", content: "Work with geospatial datasets.",
+      absolute_url: "https://job-boards.greenhouse.io/planetlabs/jobs/785001",
+    }] });
+    if (requested === detail) return Response.json({ id: 785001, application_deadline: "2027-02-17T07:59:00Z" });
+    throw Error("Unexpected network endpoint: " + requested);
+  });
+  const employer = { name: "Planet", provider: "greenhouse", boardId: "planetlabs" };
+  const first = await retrieveDiscoveryBoard(employer);
+  assert.equal(first.ok, true);
+  assert.equal(first.opportunities.length, 1);
+  const evidence = first.opportunities[0].deadlineEvidence;
+  assert.equal(evidence.status, "explicit");
+  assert.equal(evidence.supportingText, "Greenhouse application_deadline (UTC): 2027-02-17T07:59:00Z");
+  assert.equal(deadlineDate(evidence), "2027-02-17");
+  const repeated = await retrieveDiscoveryBoard(employer);
+  assert.deepEqual(repeated, first);
+  assert.deepEqual(calls, [url, detail]);
+});
+
+test("Greenhouse ignores malformed official deadlines and preserves board text", async t => {
+  const { retrieveGreenhouseOpportunities, greenhousePublishedDeadline } = require("./greenhouse");
+  for (const malformed of ["2027-02-30T00:00:00Z", "2027-04-01", "tomorrow", {}, "2027-04-01T00:00:00+02:00"]) {
+    assert.equal(greenhousePublishedDeadline(malformed), null);
+  }
+  t.mock.method(globalThis, "fetch", async () => Response.json({ jobs: [{
+    id: 99221, title: "Research Fellow", content: "Apply by April 1, 2027.",
+    absolute_url: "https://job-boards.greenhouse.io/example/jobs/99221",
+    application_deadline: "bad-date",
+  }] }));
+  const response = await retrieveGreenhouseOpportunities({name:"Example",provider:"greenhouse",boardId:"example"});
+  assert.equal(response.ok, true);
+  assert.equal(response.opportunities[0].deadlineEvidence.status, "explicit");
+  assert.equal(deadlineDate(response.opportunities[0].deadlineEvidence), "2027-04-01");
+});
+
+test("Greenhouse enrichment stays within bounded lookups even for large boards", async t => {
+  const { enrichGreenhouseDeadlines } = require("./greenhouse");
+  const opportunities = Array.from({length:100}, (_, i) => createOpportunity({
+    sourceProvider: "greenhouse", boardId: "edmentum", sourceId: String(890000+i),
+    deadlineEvidence: {status:"not-detected", supportingText:null},
+  }));
+  let lookups = 0;
+  let peak = 0;
+  let inFlight = 0;
+  t.mock.method(globalThis, "fetch", async (url) => {
+    assert.match(url, /^https:\/\/boards-api\.greenhouse\.io\/v1\/boards\/edmentum\/jobs\/\d+$/);
+    lookups++;
+    inFlight++;
+    peak = Math.max(peak,inFlight);
+    const id = Number(url.split("/").pop());
+    await new Promise(resolve => setImmediate(resolve));
+    inFlight--;
+    return Response.json({id, application_deadline: "2027-02-14T12:00:00Z"});
+  });
+  const result = await enrichGreenhouseDeadlines({name:"Edmentum",provider:"greenhouse",boardId:"edmentum"},opportunities);
+  assert.equal(result.length,100);
+  assert.equal(lookups,80);
+  assert.ok(peak <= 4);
+  assert.equal(result.filter(o => o.deadlineEvidence.status === "explicit").length,80);
+  assert.equal(result.filter(o => o.deadlineEvidence.status === "not-detected").length,20);
+});
+
+test("Greenhouse detail failure cannot remove a public board posting", async t => {
+  const { enrichGreenhouseDeadlines } = require("./greenhouse");
+  const original = createOpportunity({sourceProvider:"greenhouse", boardId:"submittable", sourceId:"999181",deadlineEvidence:{status:"not-detected",supportingText:null}});
+  t.mock.method(globalThis,"fetch",async () => new Response(null,{status:429}));
+  const actual = await enrichGreenhouseDeadlines({name:"Submittable",provider:"greenhouse",boardId:"submittable"},[original]);
+  assert.deepEqual(actual,[original]);
+});
