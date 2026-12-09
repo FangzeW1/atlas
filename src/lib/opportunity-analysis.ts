@@ -459,7 +459,11 @@ export async function analyzeOpportunity(
   for (let attempt = 0; attempt < 2; attempt++) {
     if (signal.aborted) return { ok: false, reason: "timeout" };
     const result = await requestAnalysis(opportunity, profile, apiKey, model, signal, feedback);
-    if (result.ok || result.reason !== "invalid-model-output" || attempt === 1) return result;
+    if (result.ok) return result;
+    if (result.reason !== "invalid-model-output" || attempt === 1) {
+      // Retry feedback belongs only in the internal prompt, never the API response.
+      return { ok: false, reason: result.reason };
+    }
     feedback = result.feedback ?? "Return a complete valid JSON object matching the requested schema.";
   }
   return { ok: false, reason: "invalid-model-output" };
