@@ -76,7 +76,7 @@ export function createSavedOpportunitiesHandler(
       }
       const { sourceProvider, boardId, sourceId } = body;
       if ((sourceProvider !== "lever" && sourceProvider !== "greenhouse" && sourceProvider !== "ashby") || typeof boardId !== "string" ||
-        !/^[a-z0-9_-]{1,100}$/i.test(boardId) ||
+        !/^(?=.{1,100}$)[a-z0-9_-]+(?:\.[a-z0-9_-]+)*$/i.test(boardId) ||
         typeof sourceId !== "string" || !/^[a-z0-9_-]{1,200}$/i.test(sourceId) ||
         (sourceProvider === "greenhouse" && !/^\d+$/.test(sourceId))) {
         return privateJson({ error: "invalid_listing" }, 400);
