@@ -27,5 +27,5 @@ export const EMPLOYERS = [
   { name: "Halter", provider: "ashby", boardId: "halter", industry: "Agriculture", recruitmentSource: "https://jobs.ashbyhq.com/halter" },
   { name: "Form Energy", provider: "ashby", boardId: "formenergy", industry: "Energy", recruitmentSource: "https://jobs.ashbyhq.com/formenergy" },
   { name: "Covera Health", provider: "ashby", boardId: "covera-health", industry: "Healthcare", recruitmentSource: "https://jobs.ashbyhq.com/covera-health" },
-  { name: "Avalanche", provider: "ashby", boardId: "avalanchefusion", industry: "Industrial manufacturing", recruitmentSource: "https://jobs.ashbyhq.com/avalanchefusion" },
+  { name: "Hadrian", provider: "ashby", boardId: "hadrian-automation", industry: "Industrial manufacturing", recruitmentSource: "https://jobs.ashbyhq.com/hadrian-automation" },
 ] as const satisfies readonly Employer[];
