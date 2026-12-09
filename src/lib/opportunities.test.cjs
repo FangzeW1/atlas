@@ -1165,3 +1165,40 @@ test("Greenhouse detail failure cannot remove a public board posting", async t =
   const actual = await enrichGreenhouseDeadlines({name:"Submittable",provider:"greenhouse",boardId:"submittable"},[original]);
   assert.deepEqual(actual,[original]);
 });
+
+test("classification evidence differentiates provider, title, description and conflicts", () => {
+  const { classifyWorkplace, classifyEmployment, normalizeEmployment } = require("./classification");
+  assert.equal(normalizeEmployment("FullTime"), "Full-time");
+  assert.equal(normalizeEmployment("PartTime"), "Part-time");
+  assert.equal(classifyWorkplace(null, "Partnership Manager, SMB - Hybrid (Indiana)", null, null).value, "hybrid");
+  assert.equal(classifyWorkplace(null, "Software Engineer - Remote", null, null).value, "remote");
+  assert.equal(classifyWorkplace(null, "Engineer - On-site", null, null).value, "on-site");
+  assert.equal(classifyWorkplace(null, "Remote Sensing Engineer", null, null).value, null);
+  assert.equal(classifyWorkplace(null, "Hybrid Cloud Engineer", null, null).value, null);
+  assert.equal(classifyWorkplace(null, "Engineer", null, "Work arrangement: Hybrid.").origin, "description");
+  assert.equal(classifyWorkplace(null, "Engineer", null, "Our company supports remote work.").value, null);
+  assert.equal(classifyWorkplace(null, "Engineer", "Remote", "This role is hybrid.").conflict, true);
+  assert.equal(classifyWorkplace("Remote", "Engineer - Hybrid", null, null).origin, "provider");
+  assert.equal(classifyEmployment(null, "Summer 2027 Engineering Intern", null).value, "Internship");
+  assert.equal(classifyEmployment(null, "Software Developer (Part-time)", null).value, "Part-time");
+  assert.equal(classifyEmployment(null, "Internship Program Coordinator", null).value, null);
+  assert.equal(classifyEmployment(null, "Contract Manager", null).value, null);
+  assert.equal(classifyEmployment(null, "Engineer", "This is a full-time position.").value, "Full-time");
+  assert.equal(classifyEmployment(null, "Engineer", "We offer full-time benefits.").value, null);
+  assert.equal(classifyEmployment(null, "Engineer", "This is a full-time position. Job type: Part-time.").conflict, true);
+});
+
+test("classification evidence is attached internally for Lever while filters still use normalized values", async t => {
+  t.mock.method(globalThis, "fetch", async () => Response.json([{
+    id: "role-1", text: "Software Engineer - Remote", categories: { commitment: "FullTime", location: "Remote" },
+    descriptionPlain: "Work arrangement: Remote.",
+  }]));
+  const result = await retrieveLeverOpportunities(employer);
+  assert.equal(result.ok, true);
+  const role = result.opportunities[0];
+  assert.equal(role.employmentType, "Full-time");
+  assert.equal(role.workplaceType, "remote");
+  assert.equal(role.employmentEvidence.origin, "provider");
+  assert.equal(role.workplaceEvidence.origin, "title");
+  assert.deepEqual(filterOpportunities([role], { workplaceType: "remote" }), [role]);
+});
