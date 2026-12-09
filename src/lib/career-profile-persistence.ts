@@ -49,7 +49,6 @@ export function createCareerProfileHandler(database: Database.Database, auth: Re
   const sessionExists = database.prepare("SELECT 1 FROM session WHERE id = ? AND userId = ?");
   const put = database.prepare(`INSERT INTO career_profile (user_id, draft_json, updated_at) VALUES (?, ?, ?)
     ON CONFLICT(user_id) DO UPDATE SET draft_json = excluded.draft_json, updated_at = excluded.updated_at`);
-  const remove = database.prepare("DELETE FROM career_profile WHERE user_id = ?");
   function snapshot(id: string) {
     const record = select.get(id);
     return { userId: id, draft: record ? JSON.parse(record.draft_json) as ProfileDraft : null, version: record?.updated_at ?? null };
@@ -57,7 +56,7 @@ export function createCareerProfileHandler(database: Database.Database, auth: Re
   const update = database.transaction((id: string, sessionId: string, body: ProfileBody, method: string) => {
     if (!sessionExists.get(sessionId, id)) return privateJson({ error: "account_changed" }, 409);
     if (body.version !== (select.get(id)?.updated_at ?? null)) return privateJson({ error: "profile_conflict" }, 409);
-    if (method === "DELETE") remove.run(id);
+    if (method === "DELETE") put.run(id, "null", crypto.randomUUID());
     else {
       const draft = body.draft as ProfileDraft;
       put.run(id, JSON.stringify({

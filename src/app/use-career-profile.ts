@@ -53,6 +53,7 @@ export function useCareerProfile() {
   const [draft, setDraft] = useState<ProfileDraft>(emptyCareerDraft);
   const [mode, setMode] = useState<Mode>("loading");
   const [message, setMessage] = useState("");
+  const [permanent, setPermanent] = useState(false);
   const active = useRef<Active | null>(null);
   const read = useRef<AbortController | null>(null);
   const writing = useRef<AbortController | null>(null);
@@ -61,6 +62,7 @@ export function useCareerProfile() {
   const mounted = useRef(false);
   const flush = useRef<() => Promise<void>>(async () => {});
   const failed = useRef(false);
+  const temporary = useRef(false);
 
   const cancel = useCallback(() => {
     generation.current++;
@@ -80,7 +82,7 @@ export function useCareerProfile() {
     read.current?.abort();
     read.current = controller;
     const sequence = generation.current;
-    if (!previous) {
+    if (!previous && !temporary.current) {
       setMode("loading");
       setMessage("");
     }
@@ -88,10 +90,17 @@ export function useCareerProfile() {
       const user = await getUser(controller.signal);
       if (controller.signal.aborted || generation.current !== sequence) return;
       if (previous && user?.id === previous.userId) return;
+      // Rechecking a signed-out visitor must not erase their in-memory draft.
+      if (!user && temporary.current && !previous) {
+        setMode("temporary");
+        return;
+      }
       // On sign-out or account switching, invalidate all pending writes and drafts.
       cancel();
       if (!mounted.current) return;
+      temporary.current = !user;
       setDraft(emptyCareerDraft);
+      setPermanent(false);
       if (!user) {
         setMode("temporary");
         setMessage("");
@@ -105,6 +114,7 @@ export function useCareerProfile() {
       const loaded = await fetchProfile(nextController.signal);
       if (nextController.signal.aborted || generation.current !== nextGeneration) return;
       if (loaded === "signed-out") {
+        temporary.current = true;
         setMode("temporary");
         return;
       }
@@ -114,6 +124,7 @@ export function useCareerProfile() {
         userId: user.id, version: loaded.version, draft: next,
         modified: 0, persisted: 0, generation: nextGeneration, deleting: false,
       };
+      setPermanent(true);
       setDraft(next);
       setMode("ready");
     } catch {
@@ -184,7 +195,9 @@ export function useCareerProfile() {
     }
   }, []);
 
-  flush.current = save;
+  useEffect(() => {
+    flush.current = save;
+  }, [save]);
 
   const change = useCallback((next: ProfileDraft) => {
     const record = active.current;
@@ -205,10 +218,9 @@ export function useCareerProfile() {
 
   const retry = useCallback(() => {
     if (active.current) {
-      if (message.includes("another session") || message.includes("changed elsewhere")) {
+      if (message.includes("another session") || message.includes("changed elsewhere") ||
+        message.includes("confirm your account") || message.includes("delete")) {
         cancel();
-        void reload();
-      } else if (message.includes("confirm your account")) {
         void reload();
       } else void flush.current();
     } else void reload();
@@ -216,7 +228,9 @@ export function useCareerProfile() {
 
   const remove = useCallback(async () => {
     const record = active.current;
-    if (!record || record.deleting || writing.current) return;
+    if (!record || record.deleting || writing.current ||
+      message.includes("another session") || message.includes("changed elsewhere") ||
+      message.includes("confirm your account")) return;
     if (!window.confirm("Delete your permanent career profile? This cannot be undone.")) return;
     if (timer.current) clearTimeout(timer.current);
     timer.current = null;
@@ -240,8 +254,8 @@ export function useCareerProfile() {
       }
       if (!response.ok) throw new Error("Profile delete failed");
       const deleted: Snapshot = await response.json();
-      if (controller.signal.aborted || active.current !== record || deleted.userId !== record.userId) return;
-      record.version = null;
+      if (controller.signal.aborted || active.current !== record || deleted.userId !== record.userId || typeof deleted.version !== "string") return;
+      record.version = deleted.version;
       record.draft = emptyCareerDraft;
       record.modified = 0;
       record.persisted = 0;
@@ -257,12 +271,12 @@ export function useCareerProfile() {
       if (active.current === record) record.deleting = false;
       if (writing.current === controller) writing.current = null;
     }
-  }, []);
+  }, [message]);
 
   useEffect(() => {
     mounted.current = true;
     const stop = watchSession(() => void reload());
-    void reload();
+    queueMicrotask(() => { if (mounted.current) void reload(); });
     return () => {
       mounted.current = false;
       stop();
@@ -270,5 +284,5 @@ export function useCareerProfile() {
     };
   }, [cancel, reload]);
 
-  return { draft, change, mode, message, retry, remove, permanent: active.current !== null };
+  return { draft, change, mode, message, retry, remove, permanent };
 }

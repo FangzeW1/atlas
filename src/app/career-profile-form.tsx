@@ -67,7 +67,7 @@ export function CareerProfileForm({
         {error && <span> {error}</span>}
       </p>
       {mode === "error" && <button className="secondary" type="button" onClick={onRetry}>{permanent ? "Retry save" : "Retry loading"}</button>}
-      {permanent && mode !== "deleting" && <button className="secondary" type="button" onClick={onDelete}>Delete permanent profile</button>}
+      {permanent && mode !== "deleting" && <button className="secondary" type="button" disabled={mode === "saving"} onClick={onDelete}>Delete permanent profile</button>}
     </form>
   );
 }

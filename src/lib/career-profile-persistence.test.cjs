@@ -96,6 +96,7 @@ test("profiles are account-owned and survive new sessions and database reconnect
   assert.equal(afterReopen.prepare("SELECT draft_json FROM career_profile WHERE user_id = ?").get(first.id).draft_json, JSON.stringify(draft));
   afterReopen.close();
   assert.equal((await request("DELETE", second, { version: null })).status, 200);
+  assert.equal((await request("PUT", second, { version: null, draft })).status, 409);
   assert.deepEqual(await (await request("GET", first)).json(), saved);
 });
 
@@ -108,8 +109,13 @@ test("stale versions cannot overwrite a newer save or resurrect deleted profiles
   assert.equal((await request("PUT", first, { version: original.version, draft })).status, 409);
   assert.equal((await request("DELETE", first, { version: original.version })).status, 409);
   assert.equal((await request("DELETE", first, { version: updated.version })).status, 200);
-  assert.deepEqual(await (await request("GET", first)).json(), { userId: first.id, draft: null, version: null });
+  const erased = await (await request("GET", first)).json();
+  assert.equal(erased.userId, first.id);
+  assert.equal(erased.draft, null);
+  assert.ok(erased.version && erased.version !== updated.version);
   assert.equal((await request("PUT", first, { version: updated.version, draft })).status, 409);
+  assert.equal((await request("PUT", first, { version: null, draft })).status, 409);
+  assert.equal((await request("PUT", first, { version: erased.version, draft })).status, 200);
 });
 
 test("session revocation and account switching block writes", async (t) => {
