@@ -993,3 +993,59 @@ test("client analysis response accepts Ashby only with matching trusted listing 
   assert.equal(rejected.status, "error");
   assert.match(rejected.message, /didn.t match this listing/);
 });
+
+
+test("deadline parsing normalizes multiple employer-published date formats", () => {
+  const examples = [
+    ["Applications close on February 14, 2027.", "2027-02-14"],
+    ["Application deadline: 2027-02-14", "2027-02-14"],
+    ["Applications are due 02/14/2027.", "2027-02-14"],
+    ["Apply before 14 February 2027.", "2027-02-14"],
+    ["Last day to apply: Feb 14, 2027.", "2027-02-14"],
+    ["Applications accepted through February 14th, 2027.", "2027-02-14"],
+  ];
+  for (const [description, date] of examples) {
+    const evidence = detectApplicationDeadline(description);
+    assert.equal(evidence.status, "explicit", description);
+    assert.equal(deadlineDate(evidence), date, description);
+    assert.equal(evidence.supportingText, description);
+  }
+});
+
+test("deadline parsing rejects posting, start and impossible dates", () => {
+  const descriptions = [
+    "Published January 12, 2027. Internship starts June 1, 2027.",
+    "Apply by completing the form. Orientation begins February 14, 2027.",
+    "Application deadline: February 30, 2027.",
+    "Please apply before 2027-02-30.",
+    "Posted 2027-02-14.",
+  ];
+  for (const description of descriptions) {
+    assert.deepEqual(detectApplicationDeadline(description), { status: "not-detected", supportingText: null }, description);
+  }
+  const yearless = detectApplicationDeadline("Apply by January 12.");
+  assert.equal(yearless.status, "explicit");
+  assert.equal(deadlineDate(yearless), null);
+});
+
+test("deadline categories and filtering preserve precision", () => {
+  const { matchesDeadlineFilter } = require("./deadline");
+  const priority = detectApplicationDeadline("Priority application deadline: February 14, 2027.");
+  const conditional = detectApplicationDeadline("Apply by February 14, 2027 but the vacancy may close early.");
+  const rolling = detectApplicationDeadline("Applications are reviewed on a rolling basis.");
+  const filled = detectApplicationDeadline("The position will remain open until filled.");
+  assert.equal(priority.status, "priority");
+  assert.equal(conditional.status, "conditional");
+  assert.equal(rolling.status, "rolling");
+  assert.equal(filled.status, "open-until-filled");
+  assert.equal(matchesDeadlineFilter(priority, "priority", "2026-12-09"), true);
+  assert.equal(matchesDeadlineFilter(priority, "confirmed", "2026-12-09"), false);
+  assert.equal(matchesDeadlineFilter(conditional, "conditional", "2026-12-09"), true);
+  assert.equal(matchesDeadlineFilter(rolling, "rolling", "2026-12-09"), true);
+  assert.equal(matchesDeadlineFilter(filled, "rolling", "2026-12-09"), true);
+  assert.equal(matchesDeadlineFilter(rolling, "unknown", "2026-12-09"), false);
+  const soon = detectApplicationDeadline("Apply by December 16, 2026.");
+  assert.equal(matchesDeadlineFilter(soon, "closing-soon", "2026-12-09"), true);
+  assert.equal(matchesDeadlineFilter(soon, "confirmed", "2026-12-09"), true);
+  assert.equal(matchesDeadlineFilter(soon, "closing-soon", "2026-11-01"), false);
+});
