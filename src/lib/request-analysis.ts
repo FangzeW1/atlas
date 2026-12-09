@@ -33,7 +33,7 @@ function isAnalysisResponse(value: unknown): value is OpportunityAnalysisRespons
     return false;
   }
   const { opportunity, analysis, deadlineEvidence, availabilityVerification } = value;
-  if ((opportunity.sourceProvider !== "lever" && opportunity.sourceProvider !== "greenhouse") ||
+  if ((opportunity.sourceProvider !== "lever" && opportunity.sourceProvider !== "greenhouse" && opportunity.sourceProvider !== "ashby") ||
       !isText(opportunity.employer) || !isText(opportunity.sourceId) || !isText(opportunity.title) ||
       !isText(analysis.careerAlignmentExplanation) ||
       !Array.isArray(analysis.qualificationAssessments) ||
