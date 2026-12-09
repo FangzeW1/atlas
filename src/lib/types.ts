@@ -1,4 +1,4 @@
-export type OpportunityProvider = "lever" | "greenhouse";
+export type OpportunityProvider = "lever" | "greenhouse" | "ashby";
 
 export type DeadlineEvidence =
   | { status: "explicit"; supportingText: string }
