@@ -25,7 +25,12 @@ type CardAnalysis = AnalysisOutcome | { status: "loading" };
 import { httpsLink, listingKey } from "@/lib/saved-opportunities";
 import { useSavedOpportunities } from "./saved/use-saved-opportunities";
 
+import { EMPLOYERS } from "@/lib/companies";
+
+const industries = [...new Set(EMPLOYERS.map(employer => employer.industry))].sort();
+
 const fields = [
+  ["industry", "Employer industry", industries.map(industry => [industry, industry] as const)],
   ["careerKeyword", "Career keyword", "e.g. IT support"],
   ["location", "Location", "e.g. New York"],
   ["employmentType", "Employment type", [
@@ -330,7 +335,7 @@ function OpportunityCard({ opportunity, analysis, analysisDisabled, onAnalyze, s
     <article className="panel opportunity">
       <div className="card-heading">
         <div>
-          <p className="employer">{opportunity.companyName}</p>
+          <p className="employer">{opportunity.companyName}{opportunity.industry ? ` · ${opportunity.industry}` : ""}</p>
           <h3>{opportunity.title}</h3>
         </div>
         <div className="card-tools"><span className="source">{opportunity.sourceProvider === "greenhouse" ? "Greenhouse" : "Lever"}</span>{saveAction}</div>
