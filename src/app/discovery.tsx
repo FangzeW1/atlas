@@ -188,9 +188,6 @@ export function Discovery() {
       ? "No opportunities match these filters on the boards that loaded."
       : "The boards that loaded returned no opportunities.";
   }
-  if (state.status === "ready" && count && results?.deadlineStats) {
-    status += ` ${results.deadlineStats.confirmedUpcoming} have confirmed future application deadlines.`;
-  }
   if (failed.length && !allFailed) status += " Some employer boards couldn’t be loaded.";
 
   return (
