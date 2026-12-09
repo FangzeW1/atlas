@@ -26,9 +26,28 @@ export async function retrieveAshbyOpportunities(employer: Employer): Promise<Bo
       const title = string(job.title);
       const sourceUrl = string(job.jobUrl);
       if (!title || !sourceUrl) return { ok: false, error: "An Ashby posting is missing its title or URL." };
+      // Only accept canonical public URLs on the exact registered employer board.
+      // The final URL segment is not reliable when a posting contains a trailing slash.
       const url = new URL(sourceUrl);
-      const sourceId = url.pathname.split("/").filter(Boolean).at(-1);
-      if (url.protocol !== "https:" || url.hostname !== "jobs.ashbyhq.com" || !sourceId) return { ok: false, error: "Invalid Ashby posting URL." };
+      const segments = url.pathname.split("/").filter(Boolean);
+      const sourceId = segments[1];
+      if (url.protocol !== "https:" || url.hostname !== "jobs.ashbyhq.com" ||
+          url.username || url.password || url.port ||
+          segments.length !== 2 || segments[0] !== employer.boardId ||
+          !sourceId || !/^[a-z0-9_-]{1,200}$/i.test(sourceId)) {
+        return { ok: false, error: "Invalid Ashby posting URL." };
+      }
+      const applyUrl = string(job.applyUrl);
+      if (applyUrl) {
+        const application = new URL(applyUrl);
+        const parts = application.pathname.split("/").filter(Boolean);
+        if (application.protocol !== "https:" || application.hostname !== "jobs.ashbyhq.com" ||
+            application.username || application.password || application.port ||
+            parts[0] !== employer.boardId || parts[1] !== sourceId ||
+            !((parts.length === 2) || (parts.length === 3 && ["apply", "application"].includes(parts[2])))) {
+          return { ok: false, error: "Invalid Ashby application URL." };
+        }
+      }
       const description = string(job.descriptionPlain);
       const address = record(job.address) && record(job.address.postalAddress) ? job.address.postalAddress : null;
       const additionalLocations = Array.isArray(job.secondaryLocations) ? job.secondaryLocations.flatMap(item => record(item) && string(item.location) ? [string(item.location)!] : []) : [];
@@ -41,7 +60,7 @@ export async function retrieveAshbyOpportunities(employer: Employer): Promise<Bo
         workplaceType: normalizeWorkplace(string(job.workplaceType)),
         listingCreatedAt: string(job.publishedAt), description,
         deadlineEvidence: detectApplicationDeadline(description),
-        sourceUrl, applicationUrl: string(job.applyUrl),
+        sourceUrl, applicationUrl: applyUrl,
       });
     }
     return { ok: true, opportunities };
