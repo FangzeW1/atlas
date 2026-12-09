@@ -1,21 +1,26 @@
-export type OpportunityProvider = "lever" | "greenhouse";
+export type OpportunityProvider = "lever" | "greenhouse" | "ashby";
 
 export type DeadlineEvidence =
   | { status: "explicit"; supportingText: string }
-  | { status: "rolling"; supportingText: string }
+  | { status: "priority" | "conditional" | "rolling" | "open-until-filled"; supportingText: string }
   | { status: "not-detected"; supportingText: null };
+
+import type { ClassificationEvidence } from "./classification";
 
 export type Opportunity = {
   sourceProvider: OpportunityProvider;
   boardId: string;
   sourceId: string;
   companyName: string;
+  industry?: string;
   title: string;
   location: string | null;
   additionalLocations: string[] | null;
   country: string | null;
   employmentType: string | null;
+  employmentEvidence?: ClassificationEvidence;
   workplaceType: string | null;
+  workplaceEvidence?: ClassificationEvidence;
   listingCreatedAt: string | null;
   description: string | null;
   deadlineEvidence: DeadlineEvidence;
@@ -28,6 +33,8 @@ export type OpportunityFilters = {
   location?: string;
   workplaceType?: string;
   careerKeyword?: string;
+  industry?: string;
+  deadline?: string;
 };
 
 export type AvailabilityVerification = {

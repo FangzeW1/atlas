@@ -1,4 +1,5 @@
 import type { Employer } from "./companies";
+import { enrichGreenhouseDeadlines } from "./greenhouse";
 import { retrieveProviderOpportunities, type BoardResult } from "./providers";
 
 const BOARD_TTL_MS = 5 * 60 * 1000;
@@ -24,7 +25,11 @@ export async function retrieveDiscoveryBoard(employer: Employer): Promise<BoardR
   try {
     const result = await retrieval;
     if (result.ok) {
-      snapshots.set(key, { result, expiresAt: Date.now() + BOARD_TTL_MS });
+      const enhanced = employer.provider === "greenhouse"
+        ? { ok: true as const, opportunities: await enrichGreenhouseDeadlines(employer, result.opportunities) }
+        : result;
+      snapshots.set(key, { result: enhanced, expiresAt: Date.now() + BOARD_TTL_MS });
+      return enhanced;
     }
     return result;
   } finally {

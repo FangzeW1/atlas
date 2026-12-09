@@ -10,10 +10,11 @@ import type {
   OpportunityFilters,
 } from "@/lib/types";
 
-import { prepareCareerProfile, serializeAnalysisRequest, type ProfileDraft } from "@/lib/career-profile";
+import { prepareCareerProfile, serializeAnalysisRequest } from "@/lib/career-profile";
 import { requestAnalysis, type AnalysisOutcome } from "@/lib/request-analysis";
 import { AnalysisResult, ApplicationDeadline, ApplicationPageEvidence } from "./analysis-result";
 import { CareerProfileForm } from "./career-profile-form";
+import { useCareerProfile } from "./use-career-profile";
 
 function opportunityKey(opportunity: Opportunity) {
   return JSON.stringify([opportunity.sourceProvider, opportunity.companyName, opportunity.sourceId]);
@@ -24,8 +25,21 @@ type CardAnalysis = AnalysisOutcome | { status: "loading" };
 import { httpsLink, listingKey } from "@/lib/saved-opportunities";
 import { useSavedOpportunities } from "./saved/use-saved-opportunities";
 
+import { EMPLOYERS } from "@/lib/companies";
+
+const industries = [...new Set(EMPLOYERS.map(employer => employer.industry))].sort();
+
 const fields = [
+  ["industry", "Employer industry", industries.map(industry => [industry, industry] as const)],
   ["careerKeyword", "Career keyword", "e.g. IT support"],
+  ["deadline", "Application schedule", [
+    ["confirmed", "Confirmed deadline"],
+    ["closing-soon", "Closing within 14 days"],
+    ["priority", "Priority consideration"],
+    ["conditional", "May close early"],
+    ["rolling", "Rolling or open until filled"],
+    ["unknown", "Deadline not published"],
+  ]],
   ["location", "Location", "e.g. New York"],
   ["employmentType", "Employment type", [
     ["full-time", "Full-time"],
@@ -33,7 +47,7 @@ const fields = [
     ["part-time", "Part-time"],
     ["contract", "Contract"],
     ["temporary", "Temporary"],
-    ["unknown", "Unknown"],
+    ["unknown", "Not specified"],
   ]],
   ["workplaceType", "Workplace type", [
     ["on-site", "On-site"],
@@ -47,7 +61,7 @@ const fields = [
   string | readonly (readonly [value: string, label: string])[],
 ][];
 
-type Results = { employers: EmployerRetrievalStatus[]; opportunities: Opportunity[] };
+type Results = { employers: EmployerRetrievalStatus[]; opportunities: Opportunity[]; deadlineStats?: { confirmedUpcoming: number } };
 type SearchState =
   | { status: "loading" | "error" }
   | { status: "ready"; data: Results };
@@ -61,9 +75,8 @@ export function Discovery() {
   const [search, setSearch] = useState({ query: "" });
   const [state, setState] = useState<SearchState>({ status: "loading" });
 
-  const [draft, setDraft] = useState<ProfileDraft>({
-    careerInterests: "", skills: "", experience: "", education: "",
-  });
+  const profile = useCareerProfile();
+  const { draft } = profile;
   const prepared = prepareCareerProfile(draft);
   const [analysis, setAnalysis] = useState<{ key: string; state: CardAnalysis } | null>(null);
   const analysisInFlight = useRef(false);
@@ -131,6 +144,8 @@ export function Discovery() {
       const value = String(form.get(name) ?? "").trim();
       if (value) params.set(name, value);
     }
+    const sort = String(form.get("sort") ?? "").trim();
+    if (sort && sort !== "deadline") params.set("sort", sort);
     searchFor(params.toString());
   }
 
@@ -201,6 +216,13 @@ export function Discovery() {
             </label>
           ))}
         </div>
+        <label className="filter-sort">Sort opportunities
+          <select name="sort" defaultValue="deadline">
+            <option value="deadline">Closing soonest</option>
+            <option value="newest">Recently posted</option>
+            <option value="employer">Employer A–Z</option>
+          </select>
+        </label>
         <div className="actions">
           <button className="primary" type="submit"><svg className="action-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 5 5" /></svg> Search</button>
           <button className="secondary" type="reset">Clear filters</button>
@@ -209,7 +231,9 @@ export function Discovery() {
       </div>
       <button className="secondary mobile-control" type="button" aria-expanded={profileOpen} aria-controls="discovery-profile" onClick={() => setProfileOpen(!profileOpen)}>Career profile {profileOpen ? "−" : "+"}</button>
       <div id="discovery-profile" className={`mobile-control-panel ${profileOpen ? "is-open" : ""}`}>
-      <CareerProfileForm draft={draft} onChange={setDraft} error={prepared.error} />
+      <CareerProfileForm draft={draft} onChange={profile.change} error={prepared.error}
+        mode={profile.mode} message={profile.message} permanent={profile.permanent}
+        onRetry={profile.retry} onDelete={profile.remove} />
       </div>
       </aside>
       <section className="results" aria-labelledby="results-title">
@@ -328,16 +352,16 @@ function OpportunityCard({ opportunity, analysis, analysisDisabled, onAnalyze, s
     <article className="panel opportunity">
       <div className="card-heading">
         <div>
-          <p className="employer">{opportunity.companyName}</p>
+          <p className="employer">{opportunity.companyName}{opportunity.industry ? ` · ${opportunity.industry}` : ""}</p>
           <h3>{opportunity.title}</h3>
         </div>
-        <div className="card-tools"><span className="source">{opportunity.sourceProvider === "greenhouse" ? "Greenhouse" : "Lever"}</span>{saveAction}</div>
+        <div className="card-tools"><span className="source">{opportunity.sourceProvider === "greenhouse" ? "Greenhouse" : opportunity.sourceProvider === "ashby" ? "Ashby" : "Lever"}</span>{saveAction}</div>
       </div>
 
       <dl className="facts">
         <div><dt className="sr-only">Location</dt><dd><ActionIcon name="location" />{locations.join(" · ") || opportunity.country || "Unknown"}</dd></div>
-        <div><dt className="sr-only">Employment type</dt><dd><ActionIcon name="briefcase" />{opportunity.employmentType ?? "Unknown"}</dd></div>
-        <div><dt className="sr-only">Workplace type</dt><dd><ActionIcon name="building" />{opportunity.workplaceType ? opportunity.workplaceType.charAt(0).toUpperCase() + opportunity.workplaceType.slice(1) : "Unknown"}</dd></div>
+        <div><dt className="sr-only">Employment type</dt><dd><ActionIcon name="briefcase" />{opportunity.employmentType ?? "Not specified"}</dd></div>
+        <div><dt className="sr-only">Workplace type</dt><dd><ActionIcon name="building" />{opportunity.workplaceType ? opportunity.workplaceType.charAt(0).toUpperCase() + opportunity.workplaceType.slice(1) : "Not specified"}</dd></div>
       </dl>
 
       <div className="evidence">

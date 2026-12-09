@@ -19,6 +19,7 @@ require.extensions[".ts"] = (module, filename) => {
 const { verifyOpportunityAvailability } = require("./availability");
 const { detectApplicationDeadline, deadlineDate, compareDeadlines } = require("./deadline");
 const { retrieveLeverOpportunities } = require("./lever");
+const { retrieveAshbyOpportunities } = require("./ashby");
 const { filterOpportunities } = require("./opportunities");
 const {
   analyzeOpportunity,
@@ -286,12 +287,11 @@ test("analysis rejects malformed Groq JSON", async (t) => {
     validProfile(),
   );
   assert.deepEqual(result, { ok: false, reason: "invalid-model-output" });
-  assert.deepEqual(logs, [
-    [
-      "[opportunity-analysis] Invalid Groq model output",
-      { category: "invalid-analysis-json", finishReason: "length" },
-    ],
-  ]);
+  const expected = [
+    "[opportunity-analysis] Invalid Groq model output",
+    { category: "invalid-analysis-json", finishReason: "length" },
+  ];
+  assert.deepEqual(logs, [expected, expected]);
 });
 
 test("analysis rejects unsupported application status and compatibility scores", () => {
@@ -341,16 +341,15 @@ test("analysis rejects evidence that is not in the original job description", as
     validProfile(),
   );
   assert.deepEqual(result, { ok: false, reason: "invalid-model-output" });
-  assert.deepEqual(logs, [
-    [
-      "[opportunity-analysis] Invalid Groq model output",
-      {
-        category: "job-excerpt-not-found",
-        field: "qualificationAssessments.jobExcerpt",
-        finishReason: "stop",
-      },
-    ],
-  ]);
+  const expected = [
+    "[opportunity-analysis] Invalid Groq model output",
+    {
+      category: "job-excerpt-not-found",
+      field: "qualificationAssessments.jobExcerpt",
+      finishReason: "stop",
+    },
+  ];
+  assert.deepEqual(logs, [expected, expected]);
 });
 
 test("analysis logs fixed categories and fields for schema and evidence failures", async (t) => {
@@ -444,16 +443,15 @@ test("analysis logs fixed categories and fields for schema and evidence failures
         ok: false,
         reason: "invalid-model-output",
       });
-      assert.deepEqual(logs.splice(0), [
-        [
-          "[opportunity-analysis] Invalid Groq model output",
-          {
-            category,
-            ...(field === undefined ? {} : { field }),
-            finishReason: "stop",
-          },
-        ],
-      ]);
+      const expected = [
+        "[opportunity-analysis] Invalid Groq model output",
+        {
+          category,
+          ...(field === undefined ? {} : { field }),
+          finishReason: "stop",
+        },
+      ];
+      assert.deepEqual(logs.splice(0), [expected, expected]);
     });
   }
 });
@@ -527,14 +525,14 @@ test("analysis replaces unrecognized Groq diagnostic fields with unknown", async
       },
       { status: 400 },
     ),
-    Response.json({
+    ...Array.from({ length: 2 }, () => Response.json({
       choices: [
         {
           finish_reason: "stop plus private interest",
           message: { content: "raw model output" },
         },
       ],
-    }),
+    })),
   ];
   t.mock.method(globalThis, "fetch", async () => {
     const response = responses.shift();
@@ -558,6 +556,10 @@ test("analysis replaces unrecognized Groq diagnostic fields with unknown", async
     [
       "[opportunity-analysis] Groq HTTP error",
       { status: 400, code: "unknown", type: "unknown" },
+    ],
+    [
+      "[opportunity-analysis] Invalid Groq model output",
+      { category: "invalid-analysis-json", finishReason: "unknown" },
     ],
     [
       "[opportunity-analysis] Invalid Groq model output",
@@ -680,14 +682,14 @@ test("discovery shares successful boards across filters and retries a failed boa
   const duetti = "https://api.lever.co/v0/postings/duetti?mode=json";
   const syntax = "https://api.lever.co/v0/postings/syntax?mode=json";
   const { EMPLOYERS } = require("./companies");
-  const boards = EMPLOYERS.map(e => e.provider === "greenhouse" ? `https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(e.boardId)}/jobs?content=true` : `https://api.lever.co/v0/postings/${encodeURIComponent(e.boardId)}?mode=json`);
+  const boards = EMPLOYERS.map(e => e.provider === "greenhouse" ? `https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(e.boardId)}/jobs?content=true` : e.provider === "ashby" ? `https://api.ashbyhq.com/posting-api/job-board/${encodeURIComponent(e.boardId)}` : `https://api.lever.co/v0/postings/${encodeURIComponent(e.boardId)}?mode=json`);
   const calls = [];
   const firstDuetti = Promise.withResolvers();
   let duettiAttempts = 0;
   context.mock.method(globalThis, "fetch", async (url) => {
     calls.push(url);
     if (url === duetti && ++duettiAttempts === 1) return firstDuetti.promise;
-    if (url !== duetti && url !== syntax) return Response.json(url.includes("boards-api.greenhouse.io") ? { jobs: [] } : []);
+    if (url !== duetti && url !== syntax) return Response.json(url.includes("boards-api.greenhouse.io") || url.includes("api.ashbyhq.com") ? { jobs: [] } : []);
     const posting = url === syntax
       ? { id: "support", text: "IT Support", workplaceType: "on-site" }
       : { id: "intern", text: "Security Intern", workplaceType: "hybrid" };
@@ -854,4 +856,350 @@ test("unified assessments enforce distinct qualifications and exact evidence", (
   assert.equal(mutate(a => { a.qualificationAssessments[0].explanation = "Applications are open."; }), null);
   assert.equal(mutate(a => { a.otherDemonstratedStrengths.push({item: "This is a 90% match", profileExcerpt: "SQL", jobExcerpt: "Python required"}); }), null);
   assert.equal(mutate(a => { a.qualificationAssessments[0].profileExcerpt = "SQL"; }, "SQL required. Experience with AWS preferred." )?.qualificationAssessments[0].status, "supported");
+});
+
+test("Ashby dispatch retains listed jobs, normalizes fields, and excludes unlisted jobs", async (t) => {
+  const { retrieveProviderOpportunities } = require("./providers");
+  const id = "a1b2c3d4-1234-4abc-9def-123456789abc";
+  const sourceUrl = `https://jobs.ashbyhq.com/halter/${id}`;
+  const applyUrl = sourceUrl + "/application";
+  const mock = t.mock.method(globalThis, "fetch", async () => Response.json({ apiVersion: "1", jobs: [
+    { isListed: true, title: "Agricultural Data Intern", jobUrl: sourceUrl,
+      applyUrl, location: "New York", secondaryLocations: [{ location: "Remote" }],
+      workplaceType: "Hybrid", employmentType: "Intern", publishedAt: "2026-12-01T10:00:00Z",
+      descriptionPlain: "Analyze soil data. Apply by January 12, 2027.",
+      address: { postalAddress: { addressCountry: "USA" } } },
+    { isListed: false, title: "Hidden", jobUrl: `https://jobs.ashbyhq.com/halter/hidden` },
+  ] }));
+  const result = await retrieveProviderOpportunities({ name: "Halter", provider: "ashby", boardId: "halter" });
+  assert.equal(mock.mock.calls[0].arguments[0], "https://api.ashbyhq.com/posting-api/job-board/halter");
+  assert.equal(mock.mock.calls[0].arguments[1].redirect, "error");
+  assert.equal(result.ok, true);
+  assert.equal(result.opportunities.length, 1);
+  assert.deepEqual(result.opportunities[0], {
+    sourceProvider: "ashby", boardId: "halter", sourceId: id,
+    companyName: "Halter", title: "Agricultural Data Intern", location: "New York",
+    additionalLocations: ["Remote"], country: "USA", employmentType: "Internship",
+    employmentEvidence: { value: "Internship", origin: "provider", supportingText: "Internship", conflict: false },
+    workplaceType: "hybrid", workplaceEvidence: { value: "hybrid", origin: "provider", supportingText: "hybrid", conflict: false }, listingCreatedAt: "2026-12-01T10:00:00Z",
+    description: "Analyze soil data. Apply by January 12, 2027.",
+    deadlineEvidence: { status: "explicit", supportingText: "Apply by January 12, 2027." },
+    sourceUrl, applicationUrl: applyUrl,
+  });
+  assert.deepEqual(filterOpportunities([{ ...result.opportunities[0], industry: "Agriculture" }], { industry: "agriculture" }).map(j => j.sourceId), [id]);
+  assert.deepEqual(filterOpportunities([{ ...result.opportunities[0], industry: "Agriculture" }], { industry: "Energy" }), []);
+});
+
+test("Ashby rejects mismatched board URLs but safely omits invalid application links", async (t) => {
+  const id = "a1b2c3d4-1234-4abc-9def-123456789abc";
+  const sourceUrl = `https://jobs.ashbyhq.com/halter/${id}`;
+  const employer = { name: "Halter", provider: "ashby", boardId: "halter" };
+  const mock = t.mock.method(globalThis, "fetch", async () => Response.json({ jobs: [
+    { isListed: true, title: "Engineer", jobUrl: "https://jobs.ashbyhq.com/different/" + id },
+  ] }));
+  assert.equal((await retrieveAshbyOpportunities(employer)).ok, false);
+  mock.mock.mockImplementation(async () => Response.json({ jobs: [
+    { isListed: true, title: "Engineer", jobUrl: sourceUrl, applyUrl: "https://attacker.example/apply" },
+  ] }));
+  const safe = await retrieveAshbyOpportunities(employer);
+  assert.equal(safe.ok, true);
+  assert.equal(safe.opportunities.length, 1);
+  assert.equal(safe.opportunities[0].applicationUrl, null);
+  assert.equal(safe.opportunities[0].sourceUrl, sourceUrl);
+  mock.mock.mockImplementation(async () => Response.json({ jobs: [
+    { isListed: false, title: "Not public", jobUrl: sourceUrl },
+  ] }));
+  assert.deepEqual(await retrieveAshbyOpportunities(employer), { ok: true, opportunities: [] });
+});
+
+test("Ashby application verification is limited to trusted matching listing URLs", async (t) => {
+  const id = "a1b2c3d4-1234-4abc-9def-123456789abc";
+  const base = `https://jobs.ashbyhq.com/halter/${id}`;
+  const mock = t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 200 }));
+  const job = createOpportunity({ sourceProvider: "ashby", boardId: "halter", sourceId: id,
+    applicationUrl: base + "/application" });
+  assert.equal((await verifyOpportunityAvailability(job)).status, "reachable");
+  for (const url of [
+    "https://attacker.example/halter/" + id, "http://jobs.ashbyhq.com/halter/" + id,
+    "https://jobs.ashbyhq.com/halter/different/application",
+    "https://jobs.ashbyhq.com/otherboard/" + id + "/application",
+    "https://jobs.ashbyhq.com/halter/" + id + "/application/other",
+    "https://jobs.ashbyhq.com/halter/" + id + "@attacker.example/application",
+  ]) {
+    assert.equal((await verifyOpportunityAvailability({ ...job, applicationUrl: url })).status, "inconclusive");
+  }
+  assert.equal(mock.mock.callCount(), 1);
+  assert.equal(mock.mock.calls[0].arguments[1].redirect, "manual");
+});
+
+test("analysis request parser allows registered Ashby provider but not arbitrary sources", () => {
+  assert.equal(parseAnalysisRequest({
+    sourceProvider: "ashby", employer: "Halter",
+    sourceId: "a1b2c3d4-1234-4abc-9def-123456789abc",
+    profile: validProfile(),
+  }).sourceProvider, "ashby");
+  assert.equal(parseAnalysisRequest({
+    sourceProvider: "unknown", employer: "Halter", sourceId: "id", profile: validProfile(),
+  }), null);
+});
+
+test("analysis retries invalid model evidence once before accepting validated excerpts", async (t) => {
+  configureGroq(t);
+  const logs = captureErrors(t);
+  const calls = [];
+  const invalid = validAnalysis();
+  invalid.qualificationAssessments[0].jobExcerpt = "invented evidence";
+  const responses = [invalid, validAnalysis()];
+  t.mock.method(globalThis, "fetch", async (_url, options) => {
+    calls.push(JSON.parse(options.body));
+    return Response.json({ choices: [{
+      message: { content: JSON.stringify(responses.shift()) },
+      finish_reason: "stop",
+    }] });
+  });
+  const result = await analyzeOpportunity(
+    createOpportunity({ description: "SQL required. Experience with AWS preferred" }), validProfile(),
+  );
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.analysis.supportingExcerpts,
+    ["SQL required", "Experience with AWS preferred"]);
+  assert.equal(calls.length, 2);
+  assert.match(calls[1].messages[0].content, /Correct the previous attempt/);
+  assert.deepEqual(logs, [[
+    "[opportunity-analysis] Invalid Groq model output",
+    { category: "job-excerpt-not-found",
+      field: "qualificationAssessments.jobExcerpt", finishReason: "stop" },
+  ]]);
+});
+
+test("client analysis response accepts Ashby only with matching trusted listing identity", async (t) => {
+  const { requestAnalysis } = require("./request-analysis");
+  const sourceId = "a1b2c3d4-1234-4abc-9def-123456789abc";
+  const opportunity = { sourceProvider: "ashby", companyName: "Halter", sourceId };
+  const response = {
+    opportunity: { sourceProvider: "ashby", employer: "Halter", sourceId, title: "Data Intern" },
+    deadlineEvidence: { status: "not-detected", supportingText: null },
+    availabilityVerification: { status: "inconclusive", checkedAt: "2026-12-09T18:00:00.000Z" },
+    analysis: { ...validAnalysis(),
+      supportingExcerpts: ["SQL required", "Experience with AWS preferred"] },
+  };
+  const mock = t.mock.method(globalThis, "fetch", async () => Response.json(response));
+  const accepted = await requestAnalysis(opportunity, "{}");
+  assert.equal(accepted.status, "success");
+  assert.equal(accepted.result.opportunity.sourceProvider, "ashby");
+  mock.mock.mockImplementation(async () => Response.json({
+    ...response, opportunity: { ...response.opportunity, sourceProvider: "lever" },
+  }));
+  const rejected = await requestAnalysis(opportunity, "{}");
+  assert.equal(rejected.status, "error");
+  assert.match(rejected.message, /didn.t match this listing/);
+});
+
+
+test("deadline parsing normalizes multiple employer-published date formats", () => {
+  const examples = [
+    ["Applications close on February 14, 2027.", "2027-02-14"],
+    ["Application deadline: 2027-02-14", "2027-02-14"],
+    ["Applications are due 02/14/2027.", "2027-02-14"],
+    ["Apply before 14 February 2027.", "2027-02-14"],
+    ["Last day to apply: Feb 14, 2027.", "2027-02-14"],
+    ["Applications accepted through February 14th, 2027.", "2027-02-14"],
+  ];
+  for (const [description, date] of examples) {
+    const evidence = detectApplicationDeadline(description);
+    assert.equal(evidence.status, "explicit", description);
+    assert.equal(deadlineDate(evidence), date, description);
+    assert.equal(evidence.supportingText, description);
+  }
+});
+
+test("deadline parsing rejects posting, start and impossible dates", () => {
+  const descriptions = [
+    "Published January 12, 2027. Internship starts June 1, 2027.",
+    "Apply by completing the form. Orientation begins February 14, 2027.",
+    "Application deadline: February 30, 2027.",
+    "Please apply before 2027-02-30.",
+    "Posted 2027-02-14.",
+  ];
+  for (const description of descriptions) {
+    assert.deepEqual(detectApplicationDeadline(description), { status: "not-detected", supportingText: null }, description);
+  }
+  const yearless = detectApplicationDeadline("Apply by January 12.");
+  assert.equal(yearless.status, "explicit");
+  assert.equal(deadlineDate(yearless), null);
+});
+
+test("deadline categories and filtering preserve precision", () => {
+  const { matchesDeadlineFilter } = require("./deadline");
+  const priority = detectApplicationDeadline("Priority application deadline: February 14, 2027.");
+  const conditional = detectApplicationDeadline("Apply by February 14, 2027 but the vacancy may close early.");
+  const rolling = detectApplicationDeadline("Applications are reviewed on a rolling basis.");
+  const filled = detectApplicationDeadline("The position will remain open until filled.");
+  assert.equal(priority.status, "priority");
+  assert.equal(conditional.status, "conditional");
+  assert.equal(rolling.status, "rolling");
+  assert.equal(filled.status, "open-until-filled");
+  assert.equal(matchesDeadlineFilter(priority, "priority", "2026-12-09"), true);
+  assert.equal(matchesDeadlineFilter(priority, "confirmed", "2026-12-09"), false);
+  assert.equal(matchesDeadlineFilter(conditional, "conditional", "2026-12-09"), true);
+  assert.equal(matchesDeadlineFilter(rolling, "rolling", "2026-12-09"), true);
+  assert.equal(matchesDeadlineFilter(filled, "rolling", "2026-12-09"), true);
+  assert.equal(matchesDeadlineFilter(rolling, "unknown", "2026-12-09"), false);
+  const soon = detectApplicationDeadline("Apply by December 16, 2026.");
+  assert.equal(matchesDeadlineFilter(soon, "closing-soon", "2026-12-09"), true);
+  assert.equal(matchesDeadlineFilter(soon, "confirmed", "2026-12-09"), true);
+  assert.equal(matchesDeadlineFilter(soon, "closing-soon", "2026-11-01"), false);
+});
+
+
+test("real employer phrasing distinguishes hard and conditional dates", () => {
+  const byDate = detectApplicationDeadline("The application deadline for this role is January 31, 2027.");
+  assert.equal(byDate.status, "explicit");
+  assert.equal(deadlineDate(byDate), "2027-01-31");
+
+  const untilFilled = detectApplicationDeadline("Application Deadline: January 15, 2027 or until filled.");
+  assert.equal(untilFilled.status, "conditional");
+  assert.equal(deadlineDate(untilFilled), "2027-01-15");
+
+  const applyThrough = detectApplicationDeadline("Application deadline: We're accepting applications through January 15, 2027, and reviewing them weekly.");
+  assert.equal(applyThrough.status, "explicit");
+  assert.equal(deadlineDate(applyThrough), "2027-01-15");
+
+  assert.equal(detectApplicationDeadline("Applications are reviewed by January 15, 2027.").status, "not-detected");
+  assert.equal(detectApplicationDeadline("Program starts January 15, 2027.").status, "not-detected");
+});
+
+test("source registry includes vetted non-technical employers across industries", () => {
+  const { EMPLOYERS } = require("./companies");
+  const expected = [
+    ["datasocietyresearchinstitute", "Nonprofit research"],
+    ["cellsignalingtechnology79", "Life sciences"],
+    ["edmentum", "Education technology"],
+    ["planetlabs", "Earth observation"],
+    ["samsungsemiconductor", "Semiconductors"],
+    ["submittable", "Social impact software"],
+  ];
+  for (const [id, industry] of expected) {
+    const source = EMPLOYERS.find(e => e.boardId === id);
+    assert.equal(source.provider, "greenhouse");
+    assert.equal(source.industry, industry);
+    assert.equal(source.recruitmentSource, "https://job-boards.greenhouse.io/" + id);
+  }
+  assert.equal(new Set(EMPLOYERS.map(e => e.provider + ":" + e.boardId)).size, EMPLOYERS.length);
+});
+
+
+test("Greenhouse uses official per-job application_deadline when board list omits it", async t => {
+  const { retrieveDiscoveryBoard } = require("./discovery-boards");
+  const url = "https://boards-api.greenhouse.io/v1/boards/planetlabs/jobs?content=true";
+  const detail = "https://boards-api.greenhouse.io/v1/boards/planetlabs/jobs/785001";
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async requested => {
+    calls.push(requested);
+    if (requested === url) return Response.json({ jobs: [{
+      id: 785001, title: "Data Fellow", content: "Work with geospatial datasets.",
+      absolute_url: "https://job-boards.greenhouse.io/planetlabs/jobs/785001",
+    }] });
+    if (requested === detail) return Response.json({ id: 785001, application_deadline: "2027-02-17T07:59:00Z" });
+    throw Error("Unexpected network endpoint: " + requested);
+  });
+  const employer = { name: "Planet", provider: "greenhouse", boardId: "planetlabs" };
+  const first = await retrieveDiscoveryBoard(employer);
+  assert.equal(first.ok, true);
+  assert.equal(first.opportunities.length, 1);
+  const evidence = first.opportunities[0].deadlineEvidence;
+  assert.equal(evidence.status, "explicit");
+  assert.equal(evidence.supportingText, "Greenhouse application_deadline (UTC): 2027-02-17T07:59:00Z");
+  assert.equal(deadlineDate(evidence), "2027-02-17");
+  const repeated = await retrieveDiscoveryBoard(employer);
+  assert.deepEqual(repeated, first);
+  assert.deepEqual(calls, [url, detail]);
+});
+
+test("Greenhouse ignores malformed official deadlines and preserves board text", async t => {
+  const { retrieveGreenhouseOpportunities, greenhousePublishedDeadline } = require("./greenhouse");
+  for (const malformed of ["2027-02-30T00:00:00Z", "2027-04-01", "tomorrow", {}, "2027-04-01T00:00:00+02:00"]) {
+    assert.equal(greenhousePublishedDeadline(malformed), null);
+  }
+  t.mock.method(globalThis, "fetch", async () => Response.json({ jobs: [{
+    id: 99221, title: "Research Fellow", content: "Apply by April 1, 2027.",
+    absolute_url: "https://job-boards.greenhouse.io/example/jobs/99221",
+    application_deadline: "bad-date",
+  }] }));
+  const response = await retrieveGreenhouseOpportunities({name:"Example",provider:"greenhouse",boardId:"example"});
+  assert.equal(response.ok, true);
+  assert.equal(response.opportunities[0].deadlineEvidence.status, "explicit");
+  assert.equal(deadlineDate(response.opportunities[0].deadlineEvidence), "2027-04-01");
+});
+
+test("Greenhouse enrichment stays within bounded lookups even for large boards", async t => {
+  const { enrichGreenhouseDeadlines } = require("./greenhouse");
+  const opportunities = Array.from({length:100}, (_, i) => createOpportunity({
+    sourceProvider: "greenhouse", boardId: "edmentum", sourceId: String(890000+i),
+    deadlineEvidence: {status:"not-detected", supportingText:null},
+  }));
+  let lookups = 0;
+  let peak = 0;
+  let inFlight = 0;
+  t.mock.method(globalThis, "fetch", async (url) => {
+    assert.match(url, /^https:\/\/boards-api\.greenhouse\.io\/v1\/boards\/edmentum\/jobs\/\d+$/);
+    lookups++;
+    inFlight++;
+    peak = Math.max(peak,inFlight);
+    const id = Number(url.split("/").pop());
+    await new Promise(resolve => setImmediate(resolve));
+    inFlight--;
+    return Response.json({id, application_deadline: "2027-02-14T12:00:00Z"});
+  });
+  const result = await enrichGreenhouseDeadlines({name:"Edmentum",provider:"greenhouse",boardId:"edmentum"},opportunities);
+  assert.equal(result.length,100);
+  assert.equal(lookups,80);
+  assert.ok(peak <= 4);
+  assert.equal(result.filter(o => o.deadlineEvidence.status === "explicit").length,80);
+  assert.equal(result.filter(o => o.deadlineEvidence.status === "not-detected").length,20);
+});
+
+test("Greenhouse detail failure cannot remove a public board posting", async t => {
+  const { enrichGreenhouseDeadlines } = require("./greenhouse");
+  const original = createOpportunity({sourceProvider:"greenhouse", boardId:"submittable", sourceId:"999181",deadlineEvidence:{status:"not-detected",supportingText:null}});
+  t.mock.method(globalThis,"fetch",async () => new Response(null,{status:429}));
+  const actual = await enrichGreenhouseDeadlines({name:"Submittable",provider:"greenhouse",boardId:"submittable"},[original]);
+  assert.deepEqual(actual,[original]);
+});
+
+test("classification evidence differentiates provider, title, description and conflicts", () => {
+  const { classifyWorkplace, classifyEmployment, normalizeEmployment } = require("./classification");
+  assert.equal(normalizeEmployment("FullTime"), "Full-time");
+  assert.equal(normalizeEmployment("PartTime"), "Part-time");
+  assert.equal(classifyWorkplace(null, "Partnership Manager, SMB - Hybrid (Indiana)", null, null).value, "hybrid");
+  assert.equal(classifyWorkplace(null, "Software Engineer - Remote", null, null).value, "remote");
+  assert.equal(classifyWorkplace(null, "Engineer - On-site", null, null).value, "on-site");
+  assert.equal(classifyWorkplace(null, "Remote Sensing Engineer", null, null).value, null);
+  assert.equal(classifyWorkplace(null, "Hybrid Cloud Engineer", null, null).value, null);
+  assert.equal(classifyWorkplace(null, "Engineer", null, "Work arrangement: Hybrid.").origin, "description");
+  assert.equal(classifyWorkplace(null, "Engineer", null, "Our company supports remote work.").value, null);
+  assert.equal(classifyWorkplace(null, "Engineer", "Remote", "This role is hybrid.").conflict, true);
+  assert.equal(classifyWorkplace("Remote", "Engineer - Hybrid", null, null).origin, "provider");
+  assert.equal(classifyEmployment(null, "Summer 2027 Engineering Intern", null).value, "Internship");
+  assert.equal(classifyEmployment(null, "Software Developer (Part-time)", null).value, "Part-time");
+  assert.equal(classifyEmployment(null, "Internship Program Coordinator", null).value, null);
+  assert.equal(classifyEmployment(null, "Contract Manager", null).value, null);
+  assert.equal(classifyEmployment(null, "Engineer", "This is a full-time position.").value, "Full-time");
+  assert.equal(classifyEmployment(null, "Engineer", "We offer full-time benefits.").value, null);
+  assert.equal(classifyEmployment(null, "Engineer", "This is a full-time position. Job type: Part-time.").conflict, true);
+});
+
+test("classification evidence is attached internally for Lever while filters still use normalized values", async t => {
+  t.mock.method(globalThis, "fetch", async () => Response.json([{
+    id: "role-1", text: "Software Engineer - Remote", categories: { commitment: "FullTime", location: "Remote" },
+    descriptionPlain: "Work arrangement: Remote.",
+  }]));
+  const result = await retrieveLeverOpportunities(employer);
+  assert.equal(result.ok, true);
+  const role = result.opportunities[0];
+  assert.equal(role.employmentType, "Full-time");
+  assert.equal(role.workplaceType, "remote");
+  assert.equal(role.employmentEvidence.origin, "provider");
+  assert.equal(role.workplaceEvidence.origin, "title");
+  assert.deepEqual(filterOpportunities([role], { workplaceType: "remote" }), [role]);
 });

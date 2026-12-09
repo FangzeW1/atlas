@@ -360,6 +360,50 @@ test("migration 002 upgrades a populated Phase 5A database without changing sess
   assert.equal(database.prepare("SELECT user_id FROM saved_opportunity").get().user_id, user.id);
 });
 
+test("authenticated Ashby saves use registered source data and remain private", async (context) => {
+  const { database, auth, request } = setup(context);
+  const first = await savedUser(request, "ashby-first@example.test");
+  const second = await savedUser(request, "ashby-second@example.test");
+  const sourceId = "a1b2c3d4-1234-4abc-9def-123456789abc";
+  const identity = { sourceProvider: "ashby", boardId: "halter", sourceId };
+  const sourceUrl = `https://jobs.ashbyhq.com/halter/${sourceId}`;
+  const applyUrl = sourceUrl + "/application";
+  const mock = context.mock.method(globalThis, "fetch", async (url) => {
+    assert.equal(url, "https://api.ashbyhq.com/posting-api/job-board/halter");
+    return Response.json({ jobs: [{ isListed: true, title: "Data Analyst",
+      jobUrl: sourceUrl, applyUrl, location: "Remote", employmentType: "FullTime",
+      descriptionPlain: "Analyze agricultural data." }] });
+  });
+  const handler = createSavedOpportunitiesHandler(database, auth, origin);
+  assert.equal((await savedRequest(handler, "POST", first, {
+    ...identity, sourceId: "../invalid",
+  })).status, 400);
+  assert.equal((await savedRequest(handler, "POST", first, {
+    ...identity, boardId: "unregistered",
+  })).status, 400);
+  const response = await savedRequest(handler, "POST", first, {
+    ...identity, title: "Spoofed title", employer: "Spoofed employer",
+    applicationUrl: "https://attacker.example", sourceUrl: "https://attacker.example",
+  });
+  assert.equal(response.status, 200);
+  const saved = await response.json();
+  assert.deepEqual(saved, { ...identity, title: "Data Analyst", employer: "Halter",
+    location: "Remote", sourceUrl, applicationUrl: applyUrl, savedAt: saved.savedAt });
+  assert.deepEqual(await (await savedRequest(handler, "GET", first)).json(), {
+    userId: first.id, opportunities: [saved],
+  });
+  assert.deepEqual(await (await savedRequest(handler, "GET", second)).json(), {
+    userId: second.id, opportunities: [],
+  });
+  assert.equal((await savedRequest(handler, "POST", first, identity)).status, 200);
+  assert.equal(mock.mock.callCount(), 1);
+  assert.equal(database.prepare("SELECT count(*) AS count FROM saved_opportunity WHERE source_provider = 'ashby'").get().count, 1);
+  assert.equal((await savedRequest(handler, "DELETE", first, identity)).status, 204);
+  assert.deepEqual(await (await savedRequest(handler, "GET", first)).json(), {
+    userId: first.id, opportunities: [],
+  });
+});
+
 test("authenticated Greenhouse saves resolve trusted board data and survive refresh", async (context) => {
   const { database, auth, request } = setup(context);
   const first = await savedUser(request, "greenhouse-first@example.test");
@@ -403,4 +447,36 @@ test("authenticated Greenhouse saves resolve trusted board data and survive refr
   assert.deepEqual(await (await savedRequest(handler, "GET", first)).json(), {
     userId: first.id, opportunities: [],
   });
+});
+
+test("registered dotted Lever board IDs remain saveable without accepting malformed IDs", async (context) => {
+  const { database, auth, request } = setup(context);
+  const user = await savedUser(request, "dotted-board@example.test");
+  const identity = { sourceProvider: "lever", boardId: "thea.energy", sourceId: "job-123" };
+  const url = "https://jobs.lever.co/thea.energy/job-123";
+  let lookups = 0;
+  const handler = createSavedOpportunitiesHandler(database, auth, origin, async (employer) => {
+    lookups++;
+    assert.equal(employer.name, "Thea Energy");
+    assert.equal(employer.boardId, identity.boardId);
+    return { ok: true, opportunities: [{
+      sourceId: identity.sourceId, title: "Systems Engineer", companyName: employer.name,
+      location: "Boston", additionalLocations: null, country: "USA",
+      sourceUrl: url, applicationUrl: url + "/apply",
+    }] };
+  });
+  assert.equal((await savedRequest(handler, "POST", user, {
+    ...identity, boardId: "thea..energy",
+  })).status, 400);
+  const response = await savedRequest(handler, "POST", user, identity);
+  assert.equal(response.status, 200);
+  const saved = await response.json();
+  assert.equal(saved.boardId, "thea.energy");
+  assert.equal(saved.employer, "Thea Energy");
+  assert.equal(saved.sourceUrl, url);
+  assert.equal(lookups, 1);
+  assert.equal(database.prepare(
+    "SELECT count(*) AS total FROM saved_opportunity WHERE board_id = 'thea.energy'"
+  ).get().total, 1);
+  assert.equal((await savedRequest(handler, "DELETE", user, identity)).status, 204);
 });

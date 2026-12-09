@@ -75,8 +75,8 @@ export function createSavedOpportunitiesHandler(
         return privateJson({ error: "account_changed" }, 409);
       }
       const { sourceProvider, boardId, sourceId } = body;
-      if ((sourceProvider !== "lever" && sourceProvider !== "greenhouse") || typeof boardId !== "string" ||
-        !/^[a-z0-9_-]{1,100}$/i.test(boardId) ||
+      if ((sourceProvider !== "lever" && sourceProvider !== "greenhouse" && sourceProvider !== "ashby") || typeof boardId !== "string" ||
+        !/^(?=.{1,100}$)[a-z0-9_-]+(?:\.[a-z0-9_-]+)*$/i.test(boardId) ||
         typeof sourceId !== "string" || !/^[a-z0-9_-]{1,200}$/i.test(sourceId) ||
         (sourceProvider === "greenhouse" && !/^\d+$/.test(sourceId))) {
         return privateJson({ error: "invalid_listing" }, 400);

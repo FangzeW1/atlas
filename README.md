@@ -1,9 +1,9 @@
 # ATLAS — Opportunity Discovery and Analysis
 
-ATLAS is a web application designed to help students and early-career
-professionals discover relevant career opportunities they might otherwise
-overlook, evaluate their availability, understand their relevance, and
-save them privately.
+ATLAS helps people discover employers they did not know to search for.
+Explore the work you want to do across industries, then inspect current
+opportunities, check application-page evidence, understand career relevance,
+and save interesting listings privately.
 
 **[Launch ATLAS](https://atlas.fwang-is373.lol/)**
 
@@ -13,10 +13,10 @@ save them privately.
 
 | Feature | Description |
 | --- | --- |
-| Discover | Browse and filter current listings from selected employers' Lever job boards. |
+| Discover | Explore registered employers across industries through Lever, Greenhouse, and Ashby job boards, with optional industry and role-keyword filters. |
 | Verify | Check application-page availability and inspect supporting evidence. |
 | Analyze | Receive personalized, evidence-grounded AI analysis based on an optional career profile. |
-| Save | Create an account and privately save opportunities for later consideration. |
+| Save | Create an account to privately save listings and a career profile, including autosaving edits and profile deletion. |
 
 ATLAS separates AI-generated analysis from independently checked availability
 and deadline evidence. It is intended to support career exploration rather
@@ -48,10 +48,10 @@ Submit feedback through the
 | Component | Responsibility |
 | --- | --- |
 | Next.js and TypeScript | Web interface and server-side API endpoints |
-| Lever | Employer job-board data |
+| Lever, Greenhouse, and Ashby | Public, employer-hosted recruitment board data |
 | Groq | On-demand AI opportunity analysis |
 | Better Auth | Account authentication and session management |
-| SQLite | Persistent accounts, sessions, and private saved opportunities |
+| SQLite | Persistent accounts, sessions, private saved opportunities, and signed-in career profiles |
 | Docker and GHCR | Containerized application and release distribution |
 | GitHub Actions | Automated verification, security scanning, and image publishing |
 | DigitalOcean and Traefik | Production hosting, HTTPS, and reverse-proxy protections |
@@ -67,7 +67,7 @@ Visitors can browse and filter opportunities and request availability checks
 without an account. Better Auth handles account registration, sign-in, and
 sessions. Saved opportunities are private to the signed-in account.
 
-- Discovery covers selected employers' Lever boards.
+- Discovery covers a deliberately selected registry of employer-hosted Lever, Greenhouse, and Ashby boards; coverage is not exhaustive, and individual source boards may fail independently.
 - Application-page checks provide availability evidence. Confirm that the
   employer is still hiring before relying on a listing.
 - Optional AI analysis can be inaccurate. Confirm role requirements and
@@ -80,10 +80,12 @@ sessions. Saved opportunities are private to the signed-in account.
 ## Opportunity analysis
 
 The on-demand `POST /api/opportunities/analyze` endpoint analyzes one current
-Lever listing. It retrieves the listing from its registered employer board and
-does not accept job descriptions from the caller. The temporary profile is
-used for the request only and is not persisted by ATLAS. It is sent to Groq for
-analysis and is subject to Groq's data handling policies.
+listing from a registered Lever, Greenhouse, or Ashby employer board. It
+retrieves the listing from the provider and does not accept job descriptions
+from the caller. Signed-out profiles are temporary; signed-in users may choose
+to persist a career profile in their private SQLite account data. Profile
+details are sent to Groq only on explicit analysis requests and are subject to
+Groq's data handling policies.
 
 Copy `.env.example` to `.env.local` and set `GROQ_API_KEY` and `GROQ_MODEL` to
 your Groq credentials and model. Restart the development server after changing
@@ -123,12 +125,15 @@ your existing file. Set `BETTER_AUTH_SECRET` to the output of
 `DATABASE_PATH=./data/atlas.sqlite`. Set the URL to the exact browser origin,
 without a trailing slash. Leave any existing Groq settings in place.
 
-Run `npm run db:migrate` and then `npm run dev`. Open **Account** from the
+Run `npm run db:migrate` (including the career-profile migration) and then
+`npm run dev`. Open **Account** from the
 header. Register with a name, email, and a password of 15 to 128 characters,
 then sign in. To avoid revealing registered emails in the signup response,
 registration and sign-in are separate steps. The sign-in error is generic.
 Email ownership is unverified, and password recovery is unavailable in this
-phase.
+phase. Signed-out profile edits stay in page memory; signed-in edits autosave
+to the account after a short debounce. Deleting a saved career profile
+requires confirmation and uses versioned writes to reject stale requests.
 
 ### Schema and migrations
 
