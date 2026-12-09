@@ -32,6 +32,14 @@ const industries = [...new Set(EMPLOYERS.map(employer => employer.industry))].so
 const fields = [
   ["industry", "Employer industry", industries.map(industry => [industry, industry] as const)],
   ["careerKeyword", "Career keyword", "e.g. IT support"],
+  ["deadline", "Application schedule", [
+    ["confirmed", "Confirmed deadline"],
+    ["closing-soon", "Closing within 14 days"],
+    ["priority", "Priority consideration"],
+    ["conditional", "May close early"],
+    ["rolling", "Rolling or open until filled"],
+    ["unknown", "Deadline not published"],
+  ]],
   ["location", "Location", "e.g. New York"],
   ["employmentType", "Employment type", [
     ["full-time", "Full-time"],
@@ -136,6 +144,8 @@ export function Discovery() {
       const value = String(form.get(name) ?? "").trim();
       if (value) params.set(name, value);
     }
+    const sort = String(form.get("sort") ?? "").trim();
+    if (sort && sort !== "deadline") params.set("sort", sort);
     searchFor(params.toString());
   }
 
@@ -206,6 +216,13 @@ export function Discovery() {
             </label>
           ))}
         </div>
+        <label className="filter-sort">Sort opportunities
+          <select name="sort" defaultValue="deadline">
+            <option value="deadline">Closing soonest</option>
+            <option value="newest">Recently posted</option>
+            <option value="employer">Employer A–Z</option>
+          </select>
+        </label>
         <div className="actions">
           <button className="primary" type="submit"><svg className="action-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 5 5" /></svg> Search</button>
           <button className="secondary" type="reset">Clear filters</button>
