@@ -1,3 +1,4 @@
+import { retrieveAshbyOpportunities } from "./ashby";
 import type { Employer } from "./companies";
 import { retrieveGreenhouseOpportunities } from "./greenhouse";
 import { retrieveLeverOpportunities } from "./lever";
@@ -10,6 +11,7 @@ export type BoardResult =
 type ProviderRetriever = (employer: Employer) => Promise<BoardResult>;
 
 const retrievers: Record<OpportunityProvider, ProviderRetriever> = {
+  ashby: retrieveAshbyOpportunities,
   lever: retrieveLeverOpportunities,
   greenhouse: retrieveGreenhouseOpportunities,
 };
