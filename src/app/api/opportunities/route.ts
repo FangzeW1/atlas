@@ -20,6 +20,7 @@ export async function GET(request: Request) {
     location: readFilter(searchParams, "location"),
     workplaceType: readFilter(searchParams, "workplaceType"),
     careerKeyword: readFilter(searchParams, "careerKeyword"),
+    industry: readFilter(searchParams, "industry"),
   };
   const results = await Promise.all(
     EMPLOYERS.map(async (employer) => {
@@ -46,9 +47,10 @@ export async function GET(request: Request) {
 
   for (const { employer, result } of results) {
     if (result.ok) {
-      retrievedOpportunities.push(...result.opportunities);
+      const classified = result.opportunities.map(opportunity => ({ ...opportunity, industry: employer.industry }));
+      retrievedOpportunities.push(...classified);
       const filteredCount = filterOpportunities(
-        result.opportunities,
+        classified,
         filters,
       );
       opportunities.push(...filteredCount);
