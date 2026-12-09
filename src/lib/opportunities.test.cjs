@@ -1049,3 +1049,40 @@ test("deadline categories and filtering preserve precision", () => {
   assert.equal(matchesDeadlineFilter(soon, "confirmed", "2026-12-09"), true);
   assert.equal(matchesDeadlineFilter(soon, "closing-soon", "2026-11-01"), false);
 });
+
+
+test("real employer phrasing distinguishes hard and conditional dates", () => {
+  const byDate = detectApplicationDeadline("The application deadline for this role is January 31, 2027.");
+  assert.equal(byDate.status, "explicit");
+  assert.equal(deadlineDate(byDate), "2027-01-31");
+
+  const untilFilled = detectApplicationDeadline("Application Deadline: January 15, 2027 or until filled.");
+  assert.equal(untilFilled.status, "conditional");
+  assert.equal(deadlineDate(untilFilled), "2027-01-15");
+
+  const applyThrough = detectApplicationDeadline("Application deadline: We're accepting applications through January 15, 2027, and reviewing them weekly.");
+  assert.equal(applyThrough.status, "explicit");
+  assert.equal(deadlineDate(applyThrough), "2027-01-15");
+
+  assert.equal(detectApplicationDeadline("Applications are reviewed by January 15, 2027.").status, "not-detected");
+  assert.equal(detectApplicationDeadline("Program starts January 15, 2027.").status, "not-detected");
+});
+
+test("source registry includes vetted non-technical employers across industries", () => {
+  const { EMPLOYERS } = require("./companies");
+  const expected = [
+    ["datasocietyresearchinstitute", "Nonprofit research"],
+    ["cellsignalingtechnology79", "Life sciences"],
+    ["edmentum", "Education technology"],
+    ["planetlabs", "Earth observation"],
+    ["samsungsemiconductor", "Semiconductors"],
+    ["submittable", "Social impact software"],
+  ];
+  for (const [id, industry] of expected) {
+    const source = EMPLOYERS.find(e => e.boardId === id);
+    assert.equal(source.provider, "greenhouse");
+    assert.equal(source.industry, industry);
+    assert.equal(source.recruitmentSource, "https://job-boards.greenhouse.io/" + id);
+  }
+  assert.equal(new Set(EMPLOYERS.map(e => e.provider + ":" + e.boardId)).size, EMPLOYERS.length);
+});
