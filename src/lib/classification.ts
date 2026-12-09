@@ -24,12 +24,15 @@ function unique(matches: string[]): string | null {
 export function inferWorkplace(title: string, location: string | null, description: string | null): string | null {
   const matches: string[] = [];
   for (const value of [title, location ?? ""]) {
-    for (const match of value.matchAll(/(?:^|[(/,|–—-]\s*|\s)(remote|hybrid|on[- ]?site|in[- ]person)(?=$|[),/|–—-])/gi)) {
+    for (const match of value.matchAll(/(?:^|[(/,|–—-]\s*)(remote|hybrid|on[- ]?site|in[- ]person|in[- ]office)(?=$|[\s),/|–—-])/gi)) {
       const normalized = normalizeWorkplace(match[1]);
       if (normalized) matches.push(normalized);
     }
+    const suffix = value.match(/\s(remote|hybrid|on[- ]?site|in[- ]person|in[- ]office)\s*$/i);
+    if (suffix) matches.push(normalizeWorkplace(suffix[1])!);
   }
-  for (const match of (description ?? "").matchAll(/\b(?:this (?:role|position|job) is|workplace type\s*:|work arrangement\s*:)\s*(?:a\s+)?(fully remote|remote|hybrid|on[- ]?site|in[- ]person)\b/gi)) {
+  if (matches.length) return unique(matches);
+  for (const match of (description ?? "").matchAll(/\b(?:this (?:role|position|job) is|workplace type\s*:|work arrangement\s*:|work location\s*:)\s*(?:a\s+)?(fully remote|remote|hybrid|on[- ]?site|in[- ]person|in[- ]office)\b(?!\s+(?:eligible|optional|or|and|depending))/gi)) {
     const normalized = normalizeWorkplace(match[1]);
     if (normalized) matches.push(normalized);
   }
@@ -39,11 +42,13 @@ export function inferWorkplace(title: string, location: string | null, descripti
 export function inferEmployment(title: string, description: string | null): string | null {
   const matches: string[] = [];
   if (/\b(?:intern|internship)\b/i.test(title)) matches.push("Internship");
-  for (const match of title.matchAll(/\b(full[- ]time|part[- ]time|contract|temporary)\b/gi)) {
+  for (const match of title.matchAll(/\b(full[- ]time|part[- ]time|temporary)\b/gi)) {
     const normalized = normalizeEmployment(match[1]);
     if (normalized) matches.push(normalized);
   }
-  for (const match of (description ?? "").matchAll(/\b(?:employment type\s*:|this is a)\s*(full[- ]time|part[- ]time|contract|temporary|internship)(?=\s*(?:position|role|job|[.\n]|$))/gi)) {
+  if (/(?:^contract\s*[-:|]|\(contract\)|[-–—|]\s*contract\s*$)/i.test(title)) matches.push("Contract");
+  if (matches.length) return unique(matches);
+  for (const match of (description ?? "").matchAll(/\b(?:employment type\s*:|job type\s*:|this is a|this (?:role|position|job) is a)\s*(full[- ]time|part[- ]time|contract|temporary|internship)(?=\s*(?:position|role|job|[.\n]|$))/gi)) {
     const normalized = normalizeEmployment(match[1]);
     if (normalized) matches.push(normalized);
   }
