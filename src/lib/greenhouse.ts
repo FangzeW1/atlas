@@ -100,13 +100,13 @@ async function readOfficialDeadline(boardId: string, jobId: string) {
 export async function enrichGreenhouseDeadlines(employer: Employer, opportunities: Opportunity[]): Promise<Opportunity[]> {
   if (!DEADLINE_ENRICHED_BOARDS.has(employer.boardId)) return opportunities;
   // Enrich only dates that couldn't already be read from public board contents.
-  const eligible = opportunities.filter(o => o.deadlineEvidence.status === "not-detected").slice(0, MAX_DETAIL_LOOKUPS_PER_BOARD);
+  const eligible = opportunities.filter(o => o.deadlineEvidence.status === "not-detected" || o.deadlineEvidence.status === "rolling" || o.deadlineEvidence.status === "open-until-filled").slice(0, MAX_DETAIL_LOOKUPS_PER_BOARD);
   if (!eligible.length) return opportunities;
   const results = await Promise.all(eligible.map(o => readOfficialDeadline(employer.boardId, o.sourceId)));
   const updated = new Map(eligible.flatMap((o, i) => results[i] ? [[o.sourceId, results[i]!]] : []));
   return opportunities.map(o => {
     const deadline = updated.get(o.sourceId);
-    return deadline ? { ...o, deadlineEvidence: deadline } : o;
+    return deadline && o.deadlineEvidence.status === "not-detected" ? { ...o, deadlineEvidence: deadline } : o;
   });
 }
 
