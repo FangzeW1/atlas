@@ -57,7 +57,8 @@ export async function handleResumeImport(request: Request) {
   let text: string;
   try { text = redactResume(await readInput(request)); }
   catch (error) {
-    const code = error instanceof Error ? error.message : "invalid_request";
+    const known = new Set(["request_too_large", "invalid_request", "invalid_file", "encrypted_pdf", "file_too_complex", "no_readable_text", "text_too_long"]);
+    const code = error instanceof Error && known.has(error.message) ? error.message : "invalid_file";
     return fail(code, code === "request_too_large" ? 413 : code === "text_too_long" ? 413 : code === "no_readable_text" ? 422 : 400);
   }
   const apiKey = process.env.GROQ_API_KEY?.trim();
