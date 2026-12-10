@@ -314,3 +314,17 @@ body { background: #f4f7f8; }
   .discovery-workspace .card-actions:has(> .analysis-toggle) > .analyze-button { margin-inline-start: 0; }
   .discovery-workspace .card-actions > .analysis-status { order: 3; }
 }
+
+
+/* Résumé import is a progressive disclosure within the existing profile panel. */
+.resume-import { margin-top: .9rem; }
+.resume-import-body { display: grid; gap: .75rem; margin-top: .75rem; padding: .85rem; background: var(--wash); border: 1px solid var(--line); border-radius: .55rem; min-width: 0; }
+.resume-import-body h3 { font-size: 1rem; }
+.resume-import-body .muted { font-size: .85rem; overflow-wrap: anywhere; }
+.resume-import-body textarea { width: 100%; }
+.resume-import-body input[type="file"] { font-size: .85rem; }
+.resume-consent { display: flex; align-items: flex-start; gap: .5rem; font-weight: 500; }
+.resume-consent input { width: 1.1rem; min-width: 1.1rem; min-height: 1.1rem; margin-top: .15rem; }
+.resume-review { display: grid; gap: .85rem; }
+.resume-review label { min-width: 0; }
+.resume-review label span { font-weight: 400; }

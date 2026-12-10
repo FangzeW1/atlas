@@ -16,6 +16,7 @@ and save interesting listings privately.
 | Discover | Explore registered employers across industries through Lever, Greenhouse, and Ashby job boards, with optional industry and role-keyword filters. |
 | Verify | Check application-page availability and inspect supporting evidence. |
 | Analyze | Receive personalized, evidence-grounded AI analysis based on an optional career profile. |
+| Import résumé | Extract supported skills, education, experience and optional suggested career interests from a PDF, DOCX or pasted text, then review before applying. |
 | Save | Create an account to privately save listings and a career profile, including autosaving edits and profile deletion. |
 
 ATLAS separates AI-generated analysis from independently checked availability
@@ -295,3 +296,28 @@ requires the HTTPS and reverse-proxy controls described above.
 
 See the [production deployment runbook](deploy/production.md) for GHCR
 releases and manual deployment behind Traefik.
+
+
+## Résumé import privacy and limitations
+
+Open **Career profile → Import résumé** to upload a text-based PDF or DOCX
+(maximum 1.5 MB) or paste up to 14,000 characters of résumé text. Import
+requires explicit consent to send redacted content to the configured Groq AI
+provider. ATLAS removes common emails, telephone numbers, URLs and street
+addresses before transmission, but automatic redaction is imperfect: remove
+sensitive information yourself. The service does not log, persist or cache
+résumé files or raw text. Accepted import data is processed in memory only.
+
+The model returns short extracted fields with verbatim résumé excerpts, which
+ATLAS checks server-side. Entries with unsupported evidence are rejected.
+Career interests inferred from résumé material are suggestions and must be
+explicitly selected before application. Every result is editable; existing
+nonempty profile fields are not overwritten by default. Once a user applies
+reviewed fields, normal account autosaving applies to signed-in users.
+Applications for signed-out visitors use temporary page-memory profiles.
+
+Encrypted/scanned PDFs, OCR, ZIP-based legacy Word files, embedded graphics,
+complex PDF font encodings and exceptionally large documents are unsupported.
+If extraction fails, enter the profile manually. Résumé parsing and AI output
+are not guaranteed to recover all information correctly. Groq may process
+redacted text under its own data-handling terms.
