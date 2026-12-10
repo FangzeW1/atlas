@@ -1,4 +1,4 @@
-import { inflateRawSync, inflateSync } from "node:zlib";
+import { inflateRawSync } from "node:zlib";
 
 export const resumeLimits = {
   fileBytes: 1_500_000,
@@ -19,57 +19,65 @@ function xmlDecode(s: string) {
     return entities[key.toLowerCase()] ?? full;
   });
 }
-function decodePdfLiteral(raw: string) {
-  return raw.replace(/\\([0-7]{1,3}|[nrtbf()\\])/g, (_m, escape: string) => {
-    const named: Record<string, string> = { n: "\n", r: "\r", t: "\t", b: "", f: "", "(": "(", ")": ")", "\\": "\\" };
-    return /^[0-7]/.test(escape) ? String.fromCharCode(parseInt(escape, 8)) : named[escape] ?? escape;
-  }).replace(/\\\r?\n/g, "");
-}
-function textFromPdfStream(data: Buffer) {
-  const contents = data.toString("latin1");
-  const parts: string[] = [];
-  for (const block of contents.matchAll(/\bBT\b([\s\S]*?)\bET\b/g)) {
-    const commands = block[1].matchAll(/(\((?:\\[\s\S]|[^\\)])*\)|<[0-9a-fA-F\s]+>)\s*Tj\b|\[([\s\S]*?)\]\s*TJ\b/g);
-    for (const cmd of commands) {
-      const raw = cmd[1] ?? cmd[2];
-      const strings = [...raw.matchAll(/\((?:\\[\s\S]|[^\\)])*\)|<[0-9a-fA-F\s]+>/g)];
-      const value = strings.map((token) => {
-        const item = token[0];
-        if (item[0] === "(") return decodePdfLiteral(item.slice(1, -1));
-        const hex = item.slice(1, -1).replace(/\s/g, "");
-        if (hex.length < 2 || hex.length % 2) return "";
-        const bytes = Buffer.from(hex, "hex");
-        return bytes.length >= 2 && bytes[0] === 0xfe && bytes[1] === 0xff
-          ? [...Array(Math.floor((bytes.length - 2) / 2))].map((_, i) => String.fromCharCode(bytes.readUInt16BE(i * 2 + 2))).join("")
-          : bytes.toString("latin1");
-      }).join("");
-      if (value.trim()) parts.push(value);
-    }
-  }
-  return parts.join("\n");
-}
-export function extractPdf(buffer: Buffer) {
+/**
+ * PDF.js decodes embedded-font character maps that raw stream parsing misses.
+ * Extract text only; do not render pages or execute embedded PDF scripting.
+ */
+export async function extractPdf(buffer: Buffer): Promise<string> {
   if (!buffer.subarray(0, 8).toString("latin1").startsWith("%PDF-")) throw new Error("invalid_file");
-  const raw = buffer.toString("latin1");
-  if (/\/Encrypt\b/.test(raw)) throw new Error("encrypted_pdf");
-  const parts: string[] = [];
-  let total = 0;
-  for (const match of raw.matchAll(/<<([\s\S]*?)>>\s*stream\r?\n([\s\S]*?)\r?\nendstream/g)) {
-    const dictionary = match[1];
-    if (/\/Filter\b/.test(dictionary) && !/\/FlateDecode\b/.test(dictionary)) continue;
-    if (/\/Filter\s*\[/.test(dictionary) && (dictionary.match(/\/[A-Za-z]+Decode\b/g) ?? []).length !== 1) continue;
-    const bytes = Buffer.from(match[2], "latin1");
-    let decoded: Buffer;
-    try {
-      decoded = /\/FlateDecode\b/.test(dictionary)
-        ? inflateSync(bytes, { maxOutputLength: resumeLimits.extractedBytes })
-        : bytes;
-    } catch { continue; }
-    total += decoded.length;
-    if (total > resumeLimits.extractedBytes) throw new Error("file_too_complex");
-    parts.push(textFromPdfStream(decoded));
+  if (/\/Encrypt\b/.test(buffer.toString("latin1"))) throw new Error("encrypted_pdf");
+  const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  let loadingTask: ReturnType<typeof getDocument> | undefined;
+  let document: Awaited<ReturnType<typeof getDocument>["promise"]> | undefined;
+  try {
+    loadingTask = getDocument({
+      data: new Uint8Array(buffer),
+      useSystemFonts: false,
+      disableFontFace: true,
+      enableXfa: false,
+      isEvalSupported: false,
+      stopAtErrors: true,
+    });
+    document = await loadingTask.promise;
+    if (document.numPages > 8) throw new Error("file_too_complex");
+    const lines: string[] = [];
+    let total = 0;
+    for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber++) {
+      const page = await document.getPage(pageNumber);
+      try {
+        const content = await page.getTextContent();
+        let line = "";
+        let previousY: number | undefined;
+        for (const item of content.items) {
+          if (!("str" in item) || !item.str) continue;
+          const y = item.transform[5];
+          if (line && previousY !== undefined && Math.abs(y - previousY) > 3) {
+            lines.push(line.trim());
+            line = "";
+          }
+          line += (line ? " " : "") + item.str;
+          previousY = y;
+          if (item.hasEOL) {
+            lines.push(line.trim());
+            line = "";
+          }
+          total += item.str.length;
+          if (total > resumeLimits.extractedBytes) throw new Error("file_too_complex");
+        }
+        if (line.trim()) lines.push(line.trim());
+      } finally { page.cleanup(); }
+    }
+    return lines.filter(Boolean).join("\n");
+  } catch (error) {
+    if (error instanceof Error && error.message === "file_too_complex") throw error;
+    if (error instanceof Error && /password|encrypted/i.test(error.name + " " + error.message)) {
+      throw new Error("encrypted_pdf");
+    }
+    throw new Error("pdf_extraction_failed");
+  } finally {
+    if (document) await document.destroy();
+    else if (loadingTask) await loadingTask.destroy();
   }
-  return parts.filter(Boolean).join("\n");
 }
 export function extractDocx(buffer: Buffer) {
   // Read central directory; never extract the archive to disk or follow paths.
