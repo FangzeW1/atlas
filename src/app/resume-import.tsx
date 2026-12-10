@@ -1,8 +1,8 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { analysisRequestLimits, type ProfileDraft } from "@/lib/career-profile";
-import type { ResumeExtraction } from "@/lib/resume-import";
+import { analysisRequestLimits, type ProfileDraft } from "../lib/career-profile";
+import type { ResumeExtraction } from "../lib/resume-import";
 
 function suggestedDraft(extraction: ResumeExtraction): ProfileDraft {
   return {
