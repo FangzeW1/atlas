@@ -75,8 +75,10 @@ export async function extractPdf(buffer: Buffer): Promise<string> {
     }
     throw new Error("pdf_extraction_failed");
   } finally {
-    if (document) await document.destroy();
-    else if (loadingTask) await loadingTask.destroy();
+    try {
+      if (document) await document.destroy();
+      else if (loadingTask) await loadingTask.destroy();
+    } catch { /* Preserve the original PDF extraction error. */ }
   }
 }
 export function extractDocx(buffer: Buffer) {
