@@ -17,6 +17,7 @@ const errors: Record<string, string> = {
   invalid_origin: "The request could not be verified. Reload the page.",
   invalid_file: "Choose an unencrypted, text-based PDF or DOCX résumé.",
   encrypted_pdf: "Password-protected PDFs are not supported.",
+  pdf_extraction_failed: "Could not read text from this PDF. Try exporting it as a new PDF or paste the résumé text.",
   file_too_complex: "This file is too complex to process safely.",
   no_readable_text: "No readable text was found. Scanned PDFs need OCR, which ATLAS does not support.",
   text_too_long: "The résumé text exceeds 14,000 characters. Shorten it and retry.",
