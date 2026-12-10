@@ -54,7 +54,7 @@ export function extractPdf(buffer: Buffer) {
   if (/\/Encrypt\b/.test(raw)) throw new Error("encrypted_pdf");
   const parts: string[] = [];
   let total = 0;
-  for (const match of raw.matchAll(/<<(.*?)>>\s*stream\r?\n([\s\S]*?)\r?\nendstream/gs)) {
+  for (const match of raw.matchAll(/<<([\s\S]*?)>>\s*stream\r?\n([\s\S]*?)\r?\nendstream/g)) {
     const dictionary = match[1];
     if (/\/Filter\b/.test(dictionary) && !/\/FlateDecode\b/.test(dictionary)) continue;
     if (/\/Filter\s*\[/.test(dictionary) && (dictionary.match(/\/[A-Za-z]+Decode\b/g) ?? []).length !== 1) continue;
