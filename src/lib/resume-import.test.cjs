@@ -17,8 +17,8 @@ const {
 } = require("./resume-import.ts");
 
 test("redacts contact details and refuses excessively long or unreadable text", () => {
-  const redacted = redactResume("Contact jane@example.org +1 (201) 555-0133 https://github.com/example 123-45-6789");
-  for (const secret of ["jane@example.org", "201", "github.com", "123-45-6789"])
+  const redacted = redactResume("Jane Doe\njane@example.org\n+1 (201) 555-0133 https://github.com/example 123-45-6789");
+  for (const secret of ["Jane Doe", "jane@example.org", "201", "github.com", "123-45-6789"])
     assert.equal(redacted.includes(secret), false);
   assert.throws(() => normalizeResumeText("short"), /no_readable_text/);
   assert.throws(() => normalizeResumeText("x".repeat(14001)), /text_too_long/);
