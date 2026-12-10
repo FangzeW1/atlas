@@ -114,7 +114,13 @@ export function normalizeResumeText(raw: string) {
   return cleaned;
 }
 export function redactResume(raw: string) {
-  return raw
+  const lines = raw.split(/\r?\n/);
+  const header = lines[0]?.trim() ?? "";
+  if (/^[A-Z][a-zA-Z\x27-]+(?:\s+[A-Z][a-zA-Z\x27-]+){1,3}$/.test(header) &&
+      lines.slice(1, 5).some((line) => /@|(?:\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}|https?:\/\//i.test(line))) {
+    lines[0] = "[NAME]";
+  }
+  return lines.join("\n")
     .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "[EMAIL]")
     .replace(/(?:\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}\b/g, "[PHONE]")
     .replace(/\bhttps?:\/\/[^\s)]+/gi, "[URL]")
