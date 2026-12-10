@@ -1,4 +1,5 @@
 import { analysisRequestLimits, type ProfileDraft } from "../lib/career-profile";
+import { ResumeImport } from "./resume-import";
 
 export function CareerProfileForm({
   draft,
@@ -30,6 +31,7 @@ export function CareerProfileForm({
           ? "Signed-in profiles save automatically to your account and are available on other devices. ATLAS sends your profile to Groq only when you choose Analyze relevance."
           : "When signed out, entries stay in this page until you reload or leave. Sign in to keep a permanent profile. ATLAS sends your profile to Groq only when you choose Analyze relevance."}
       </p>
+      <ResumeImport draft={draft} onApply={onChange} disabled={mode === "saving" || mode === "deleting" || mode === "loading" || mode === "error"} />
       <div className="profile-grid">
         <label>
           Career interests (required)
