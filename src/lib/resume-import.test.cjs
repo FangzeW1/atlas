@@ -39,16 +39,36 @@ test("evidence checks reject hallucinated skills and invalid career quotations",
   assert.equal(validateResumeExtraction({ ...good, education: Array(6).fill(good.education[0]) }, source), null);
 });
 
-test("parses a simple Flate-compressed text PDF without OCR", () => {
-  const body = Buffer.from("BT /F1 12 Tf 40 700 Td (Python and TypeScript experience developing applications) Tj ET");
-  const pdf = Buffer.concat([
-    Buffer.from("%PDF-1.4\n1 0 obj\n<< /Length " + deflateSync(body).length + " /Filter /FlateDecode >>\nstream\n"),
-    deflateSync(body),
-    Buffer.from("\nendstream\nendobj\n%%EOF"),
-  ]);
-  assert.match(extractPdf(pdf), /Python and TypeScript/);
-  assert.throws(() => extractPdf(Buffer.from("not a pdf")), /invalid_file/);
-  assert.throws(() => extractPdf(Buffer.from("%PDF-1.4 /Encrypt hello")), /encrypted_pdf/);
+function makePdf(text) {
+  const body = Buffer.from("BT /F1 12 Tf 40 700 Td (" + text + ") Tj ET");
+  const compressed = deflateSync(body);
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    Buffer.concat([Buffer.from("<< /Length " + compressed.length + " /Filter /FlateDecode >>\nstream\n"), compressed, Buffer.from("\nendstream")]),
+  ];
+  const chunks = [Buffer.from("%PDF-1.4\n")];
+  const offsets = [0];
+  let offset = chunks[0].length;
+  for (let i = 0; i < objects.length; i++) {
+    offsets.push(offset);
+    const item = Buffer.concat([Buffer.from((i + 1) + " 0 obj\n"), Buffer.isBuffer(objects[i]) ? objects[i] : Buffer.from(objects[i]), Buffer.from("\nendobj\n")]);
+    chunks.push(item);
+    offset += item.length;
+  }
+  const xref = offset;
+  chunks.push(Buffer.from("xref\n0 " + (objects.length + 1) + "\n0000000000 65535 f \n" +
+    offsets.slice(1).map(n => String(n).padStart(10, "0") + " 00000 n \n").join("") +
+    "trailer\n<< /Size " + (objects.length + 1) + " /Root 1 0 R >>\nstartxref\n" + xref + "\n%%EOF\n"));
+  return Buffer.concat(chunks);
+}
+
+test("extracts actual PDF page text without OCR", async () => {
+  assert.match(await extractPdf(makePdf("Python and TypeScript experience developing applications")), /Python and TypeScript/);
+  await assert.rejects(() => extractPdf(Buffer.from("not a pdf")), /invalid_file/);
+  await assert.rejects(() => extractPdf(Buffer.from("%PDF-1.4 /Encrypt hello")), /encrypted_pdf/);
 });
 
 function makeDocx(text) {
