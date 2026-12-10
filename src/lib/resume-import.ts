@@ -35,7 +35,6 @@ export async function extractPdf(buffer: Buffer): Promise<string> {
       useSystemFonts: false,
       disableFontFace: true,
       enableXfa: false,
-      isEvalSupported: false,
       stopAtErrors: true,
     });
     document = await loadingTask.promise;
@@ -76,8 +75,7 @@ export async function extractPdf(buffer: Buffer): Promise<string> {
     throw new Error("pdf_extraction_failed");
   } finally {
     try {
-      if (document) await document.destroy();
-      else if (loadingTask) await loadingTask.destroy();
+      if (loadingTask) await loadingTask.destroy();
     } catch { /* Preserve the original PDF extraction error. */ }
   }
 }
