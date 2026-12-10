@@ -71,3 +71,19 @@ test("import HTTP endpoint redacts sensitive information before Groq and validat
     if (oldModel === undefined) delete process.env.GROQ_MODEL; else process.env.GROQ_MODEL = oldModel;
   }
 });
+
+test("PDF upload yields a dedicated extraction error rather than blaming Groq", async () => {
+  let called = false;
+  const old = global.fetch;
+  global.fetch = async () => { called = true; throw new Error("unexpected provider call"); };
+  try {
+    const form = new FormData();
+    form.set("file", new File([Buffer.from("%PDF-1.4\nbroken")], "broken.pdf", { type: "application/pdf" }));
+    const response = await handleResumeImport(new Request(origin + "/api/resume-import", {
+      method: "POST", headers: { Origin: origin }, body: form,
+    }));
+    assert.equal(response.status, 400);
+    assert.deepEqual(await response.json(), { error: "pdf_extraction_failed" });
+    assert.equal(called, false);
+  } finally { global.fetch = old; }
+});
