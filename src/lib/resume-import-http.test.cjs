@@ -78,7 +78,7 @@ test("PDF upload yields a dedicated extraction error rather than blaming Groq", 
   global.fetch = async () => { called = true; throw new Error("unexpected provider call"); };
   try {
     const form = new FormData();
-    form.set("file", new File([Buffer.from("%PDF-1.4\nbroken")], "broken.pdf", { type: "application/pdf" }));
+    form.set("file", new File([Buffer.from("%PDF-1.4\n" + "broken ".repeat(20))], "broken.pdf", { type: "application/pdf" }));
     const response = await handleResumeImport(new Request(origin + "/api/resume-import", {
       method: "POST", headers: { Origin: origin }, body: form,
     }));
