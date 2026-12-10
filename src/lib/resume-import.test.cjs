@@ -39,16 +39,16 @@ test("evidence checks reject hallucinated skills and invalid career quotations",
   assert.equal(validateResumeExtraction({ ...good, education: Array(6).fill(good.education[0]) }, source), null);
 });
 
-test("parses a simple Flate-compressed text PDF without OCR", () => {
+test("parses a simple Flate-compressed text PDF without OCR", async () => {
   const body = Buffer.from("BT /F1 12 Tf 40 700 Td (Python and TypeScript experience developing applications) Tj ET");
   const pdf = Buffer.concat([
     Buffer.from("%PDF-1.4\n1 0 obj\n<< /Length " + deflateSync(body).length + " /Filter /FlateDecode >>\nstream\n"),
     deflateSync(body),
     Buffer.from("\nendstream\nendobj\n%%EOF"),
   ]);
-  assert.match(extractPdf(pdf), /Python and TypeScript/);
-  assert.throws(() => extractPdf(Buffer.from("not a pdf")), /invalid_file/);
-  assert.throws(() => extractPdf(Buffer.from("%PDF-1.4 /Encrypt hello")), /encrypted_pdf/);
+  assert.match(await extractPdf(pdf), /Python and TypeScript/);
+  await assert.rejects(() => extractPdf(Buffer.from("not a pdf")), /invalid_file/);
+  await assert.rejects(() => extractPdf(Buffer.from("%PDF-1.4 /Encrypt hello")), /encrypted_pdf/);
 });
 
 function makeDocx(text) {
