@@ -43,7 +43,7 @@ async function readInput(request: Request): Promise<string> {
   const filename = file.name.toLowerCase();
   const bytes = Buffer.from(await file.arrayBuffer());
   let text: string;
-  if (filename.endsWith(".pdf") && file.type !== "application/zip") text = extractPdf(bytes);
+  if (filename.endsWith(".pdf") && file.type !== "application/zip") text = await extractPdf(bytes);
   else if (filename.endsWith(".docx") && bytes.subarray(0, 4).equals(Buffer.from([0x50, 0x4b, 0x03, 0x04]))) text = extractDocx(bytes);
   else throw new Error("invalid_file");
   return normalizeResumeText(text);
@@ -57,7 +57,7 @@ export async function handleResumeImport(request: Request) {
   let text: string;
   try { text = redactResume(await readInput(request)); }
   catch (error) {
-    const known = new Set(["request_too_large", "invalid_request", "invalid_file", "encrypted_pdf", "file_too_complex", "no_readable_text", "text_too_long"]);
+    const known = new Set(["request_too_large", "invalid_request", "invalid_file", "encrypted_pdf", "file_too_complex", "no_readable_text", "text_too_long", "pdf_extraction_failed"]);
     const code = error instanceof Error && known.has(error.message) ? error.message : "invalid_file";
     return fail(code, code === "request_too_large" ? 413 : code === "text_too_long" ? 413 : code === "no_readable_text" ? 422 : 400);
   }
