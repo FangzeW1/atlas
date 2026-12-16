@@ -342,3 +342,7 @@ body { background: #f4f7f8; }
 .resume-review { display: grid; gap: .85rem; }
 .resume-review label { min-width: 0; }
 .resume-review label span { font-weight: 400; }
+
+/* Explain ranking without suggesting a qualification or probability score. */
+.ranking-note { font-size: .88rem; color: var(--muted); margin-block: .5rem .75rem; }
+.ranking-match { font-size: .85rem; color: var(--accent); margin-top: .55rem; overflow-wrap: anywhere; }

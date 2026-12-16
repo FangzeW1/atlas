@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import type {
   AvailabilityVerification,
@@ -10,7 +10,8 @@ import type {
   OpportunityFilters,
 } from "@/lib/types";
 
-import { prepareCareerProfile, serializeAnalysisRequest } from "@/lib/career-profile";
+import { prepareCareerProfile, serializeAnalysisRequest, type ProfileDraft } from "@/lib/career-profile";
+import { indexOpportunities, profileTerms, rankOpportunities } from "@/lib/profile-ranking";
 import { requestAnalysis, type AnalysisOutcome } from "@/lib/request-analysis";
 import { AnalysisResult, ApplicationDeadline, ApplicationPageEvidence } from "./analysis-result";
 import { CareerProfileForm } from "./career-profile-form";
@@ -31,7 +32,6 @@ const industries = [...new Set(EMPLOYERS.map(employer => employer.industry))].so
 
 const fields = [
   ["industry", "Employer industry", industries.map(industry => [industry, industry] as const)],
-  ["careerKeyword", "Career keyword", "e.g. IT support"],
   ["deadline", "Application schedule", [
     ["confirmed", "Confirmed deadline"],
     ["closing-soon", "Closing within 14 days"],
@@ -61,6 +61,8 @@ const fields = [
   string | readonly (readonly [value: string, label: string])[],
 ][];
 
+type SortOrder = "relevance" | "deadline" | "newest" | "employer";
+
 type Results = { employers: EmployerRetrievalStatus[]; opportunities: Opportunity[]; deadlineStats?: { confirmedUpcoming: number } };
 type SearchState =
   | { status: "loading" | "error" }
@@ -68,7 +70,8 @@ type SearchState =
 
 export function Discovery() {
   const saved = useSavedOpportunities();
-  const [page, setPage] = useState(1);
+  const [sort, setSort] = useState<SortOrder>("relevance");
+  const [pagination, setPagination] = useState<{ page: number; draft: ProfileDraft | null }>({ page: 1, draft: null });
   const resultsHeading = useRef<HTMLHeadingElement>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -77,6 +80,9 @@ export function Discovery() {
 
   const profile = useCareerProfile();
   const { draft } = profile;
+  const rankingDraft = sort === "relevance" ? draft : null;
+  const page = pagination.draft === rankingDraft ? pagination.page : 1;
+  function setPage(next: number) { setPagination({ page: next, draft: rankingDraft }); }
   const prepared = prepareCareerProfile(draft);
   const [analysis, setAnalysis] = useState<{ key: string; state: CardAnalysis } | null>(null);
   const analysisInFlight = useRef(false);
@@ -144,34 +150,44 @@ export function Discovery() {
       const value = String(form.get(name) ?? "").trim();
       if (value) params.set(name, value);
     }
-    const sort = String(form.get("sort") ?? "").trim();
-    if (sort && sort !== "deadline") params.set("sort", sort);
     searchFor(params.toString());
   }
 
   const results = state.status === "ready" ? state.data : null;
   const failed = results?.employers.filter((employer) => employer.status === "failed") ?? [];
   const allFailed = failed.length > 0 && failed.length === results?.employers.length;
-  const count = results?.opportunities.length ?? 0;
+  const opportunities = results?.opportunities;
+  const terms = useMemo(() => profileTerms(draft), [draft]);
+  const index = useMemo(() => opportunities ? indexOpportunities(opportunities) : [], [opportunities]);
+  const ordered = useMemo(() => {
+    if (!opportunities) return [];
+    if (sort === "relevance" && terms.length) return rankOpportunities(index, terms);
+    const entries = opportunities.map(opportunity => ({ opportunity, score: 0, matchedTerms: [] as string[] }));
+    if (sort === "newest") entries.sort((a, b) => (b.opportunity.listingCreatedAt ?? "").localeCompare(a.opportunity.listingCreatedAt ?? ""));
+    if (sort === "employer") entries.sort((a, b) => a.opportunity.companyName.localeCompare(b.opportunity.companyName) || a.opportunity.title.localeCompare(b.opportunity.title));
+    return entries;
+  }, [opportunities, sort, terms, index]);
+  const count = ordered.length;
   const pageSize = 10;
   const pageCount = Math.max(1, Math.ceil(count / pageSize));
   const currentPage = Math.min(page, pageCount);
   const start = (currentPage - 1) * pageSize;
-  const visible = results?.opportunities.slice(start, start + pageSize) ?? [];
+  const visible = ordered.slice(start, start + pageSize);
   const pageNumbers = Array.from(new Set([1, currentPage - 1, currentPage, currentPage + 1, pageCount])).filter(n => n >= 1 && n <= pageCount).sort((a, b) => a - b);
-  function goToPage(next: number) {
+  function goToPage(next: number, top: boolean) {
     setPage(next);
-    resultsHeading.current?.focus();
-    resultsHeading.current?.scrollIntoView({ block: "start" });
+    resultsHeading.current?.focus({ preventScroll: true });
+    // Top pagination must not push the header out of view. From the bottom, return to the page header.
+    if (!top) window.scrollTo({ top: 0, behavior: "auto" });
   }
   function renderPagination(top: boolean) {
     return pageCount > 1 ? (
       <nav className={`pagination ${top ? "pagination-top" : ""}`} aria-label={top ? "Opportunity pages, top" : "Opportunity pages, bottom"}>
             {!top && <p role="status">Showing {start + 1}–{Math.min(start + pageSize, count)} of {count} opportunities</p>}
             <div className="pagination-buttons">
-              <button className="secondary" disabled={currentPage === 1} onClick={() => goToPage(currentPage - 1)}>Previous</button>
-              {pageNumbers.map((n, i) => <span className="page-item" key={n}>{i > 0 && n - pageNumbers[i - 1] > 1 && <span aria-hidden="true">…</span>}<button className={n === currentPage ? "primary" : "secondary"} aria-current={n === currentPage ? "page" : undefined} aria-label={`Page ${n}`} onClick={() => goToPage(n)}>{n}</button></span>)}
-              <button className="secondary" disabled={currentPage === pageCount} onClick={() => goToPage(currentPage + 1)}>Next</button>
+              <button className="secondary" disabled={currentPage === 1} onClick={() => goToPage(currentPage - 1, top)}>Previous</button>
+              {pageNumbers.map((n, i) => <span className="page-item" key={n}>{i > 0 && n - pageNumbers[i - 1] > 1 && <span aria-hidden="true">…</span>}<button className={n === currentPage ? "primary" : "secondary"} aria-current={n === currentPage ? "page" : undefined} aria-label={`Page ${n}`} onClick={() => goToPage(n, top)}>{n}</button></span>)}
+              <button className="secondary" disabled={currentPage === pageCount} onClick={() => goToPage(currentPage + 1, top)}>Next</button>
             </div>
           </nav>
     ) : null;
@@ -197,7 +213,7 @@ export function Discovery() {
       <button className="secondary mobile-control" type="button" aria-expanded={filtersOpen} aria-controls="discovery-filters" onClick={() => setFiltersOpen(!filtersOpen)}>Filters {filtersOpen ? "−" : "+"}</button>
       <div id="discovery-filters" className={`mobile-control-panel ${filtersOpen ? "is-open" : ""}`}>
       <form className="panel filters" aria-labelledby="filter-title" onSubmit={submit}
-        onReset={() => searchFor("")}>
+        onReset={() => { setSort("relevance"); searchFor(""); }}>
         <h2 id="filter-title">Filter opportunities</h2>
         <div className="filter-grid">
           {fields.map(([name, label, control]) => (
@@ -217,7 +233,8 @@ export function Discovery() {
           ))}
         </div>
         <label className="filter-sort">Sort opportunities
-          <select name="sort" defaultValue="deadline">
+          <select name="sort" value={sort} onChange={event => { setSort(event.target.value as SortOrder); setPagination({ page: 1, draft: null }); }}>
+            <option value="relevance">Best profile match</option>
             <option value="deadline">Closing soonest</option>
             <option value="newest">Recently posted</option>
             <option value="employer">Employer A–Z</option>
@@ -243,9 +260,10 @@ export function Discovery() {
 
         <div className="results-heading">
           <h2 id="results-title" ref={resultsHeading} tabIndex={-1}>Opportunities</h2>
-          <p className="results-status" role="status">{status}</p>
+          <p className="results-status" role="status">{status}{count > 0 && pageCount > 1 ? ` Page ${currentPage} of ${pageCount}.` : ""}</p>
           {renderPagination(true)}
         </div>
+        {results && count > 0 && sort === "relevance" && <p className="ranking-note" role="status">{!terms.length ? "Add skills, experience, education or interests to personalize results. Showing closing soonest for now." : ordered[0]?.score ? "Ranked by matching profile terms in listings, not by confirmed qualifications." : "No profile terms matched these listings. Showing closing soonest."}</p>}
         {failed.length > 0 && (
           <details className="source-warning">
             <summary>Unavailable boards ({failed.length})</summary>
@@ -273,10 +291,11 @@ export function Discovery() {
         </p>
         {count > 0 && (
           <ul className="cards">
-            {visible.map((opportunity) => (
+            {visible.map(({ opportunity, matchedTerms }) => (
               <li key={opportunityKey(opportunity)}>
                 <OpportunityCard
                   opportunity={opportunity}
+                  matchedTerms={matchedTerms}
                   analysis={analysis?.key === opportunityKey(opportunity) ? analysis.state : undefined}
                   analysisDisabled={!prepared.profile || analysis?.state.status === "loading" || retryAt !== null}
                   onAnalyze={() => void analyze(opportunity)}
@@ -313,8 +332,9 @@ function ActionIcon({ name }: { name: "bookmark" | "location" | "briefcase" | "b
   return <svg aria-hidden="true" className="action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]} /></svg>;
 }
 
-function OpportunityCard({ opportunity, analysis, analysisDisabled, onAnalyze, saveAction }: {
+function OpportunityCard({ opportunity, matchedTerms, analysis, analysisDisabled, onAnalyze, saveAction }: {
   opportunity: Opportunity;
+  matchedTerms: string[];
   analysis?: CardAnalysis;
   analysisDisabled: boolean;
   onAnalyze: () => void;
@@ -358,6 +378,7 @@ function OpportunityCard({ opportunity, analysis, analysisDisabled, onAnalyze, s
         <div className="card-tools"><span className="source">{opportunity.sourceProvider === "greenhouse" ? "Greenhouse" : opportunity.sourceProvider === "ashby" ? "Ashby" : "Lever"}</span>{saveAction}</div>
       </div>
 
+      {matchedTerms.length > 0 && <p className="ranking-match"><strong>Matched terms:</strong> {matchedTerms.join(" · ")}</p>}
       <dl className="facts">
         <div><dt className="sr-only">Location</dt><dd><ActionIcon name="location" />{locations.join(" · ") || opportunity.country || "Unknown"}</dd></div>
         <div><dt className="sr-only">Employment type</dt><dd><ActionIcon name="briefcase" />{opportunity.employmentType ?? "Not specified"}</dd></div>

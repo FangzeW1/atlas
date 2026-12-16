@@ -13,7 +13,7 @@ and save interesting listings privately.
 
 | Feature | Description |
 | --- | --- |
-| Discover | Explore registered employers across industries through Lever, Greenhouse, and Ashby job boards, with optional industry and role-keyword filters. |
+| Discover | Explore registered employers across industries through Lever, Greenhouse, and Ashby job boards, with practical filters and optional résumé/profile-based relevance ranking. |
 | Verify | Check application-page availability and inspect supporting evidence. |
 | Analyze | Receive personalized, evidence-grounded AI analysis based on an optional career profile. |
 | Import résumé | Extract supported skills, education, experience and optional suggested career interests from a PDF, DOCX or pasted text, then review before applying. |
@@ -321,3 +321,7 @@ complex PDF font encodings and exceptionally large documents are unsupported.
 If extraction fails, enter the profile manually. Résumé parsing and AI output
 are not guaranteed to recover all information correctly. Groq may process
 redacted text under its own data-handling terms.
+
+### Profile-based discovery
+
+Best profile match is the default sorting option. ATLAS ranks the full filtered list in the browser before pagination, using weighted exact words and phrases from skills, interests, experience and education. Title matches weigh more than description matches, and common terms weigh less. Zero-match listings remain visible; an empty or unmatched profile falls back to closing soonest. Ranking does not send profile text to an AI service or change profile persistence. It is a lexical discovery aid, not a qualification or hiring-probability score. Detailed AI analysis remains a separate, opt-in action.

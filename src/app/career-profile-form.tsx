@@ -34,8 +34,8 @@ export function CareerProfileForm({
       <ResumeImport draft={draft} onApply={onChange} disabled={mode === "saving" || mode === "deleting" || mode === "loading" || mode === "error"} />
       <div className="profile-grid">
         <label>
-          Career interests (required)
-          <input value={draft.careerInterests} required maxLength={limits.careerInterests}
+          Career interests (optional for search)
+          <input value={draft.careerInterests} maxLength={limits.careerInterests}
             onChange={(event) => onChange({ ...draft, careerInterests: event.target.value })} />
         </label>
         <label>
@@ -56,7 +56,7 @@ export function CareerProfileForm({
       </div>
       <p id="skill-limits" className="muted">Up to {limits.skillCount} skills, {limits.skillLength} characters per skill.</p>
       <p className="profile-guidance">
-        Your career profile is used to personalize opportunity analysis. Select <strong>Analyze relevance</strong> on any listing to see how it matches your interests and skills.
+        Your profile ranks opportunities in your browser when Best profile match is selected. Enter career interests to use <strong>Analyze relevance</strong> for a detailed AI assessment.
       </p>
       </fieldset>
       <p id="profile-status" className="profile-status" role="status" aria-live="polite">
