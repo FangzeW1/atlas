@@ -1231,3 +1231,21 @@ test("fast discovery serves base listings while official deadline lookup continu
     assert.equal(isDiscoveryBoardUpdating(employer), false);
   } finally { finish(Response.json({ id: 823451 })); }
 });
+
+
+test("Samsung application-form deadline uses exact published text, not unrelated dates", async t => {
+  const { greenhouseFormDeadline, readOfficialDeadline } = require("./greenhouse");
+  assert.equal(greenhouseFormDeadline("<p>Start date February 15, 2027</p>"), null);
+  assert.equal(greenhouseFormDeadline("<script>The application deadline for this role is March 1, 2027</script>"), null);
+  const phrase = "The application deadline for this role is February 15, 2027";
+  const listing = greenhouseFormDeadline("<div>Applicant form</div><p>" + phrase + "</p>");
+  assert.equal(deadlineDate(listing), "2027-02-15");
+  const urls = [];
+  t.mock.method(globalThis, "fetch", async url => {
+    urls.push(url);
+    return url.includes("boards-api.greenhouse.io") ? Response.json({ id: 8207418003 }) : new Response("<p>" + phrase + "</p>");
+  });
+  const result = await readOfficialDeadline("samsungsemiconductor", "8207418003");
+  assert.equal(deadlineDate(result), "2027-02-15");
+  assert.equal(urls[1], "https://job-boards.greenhouse.io/samsungsemiconductor/jobs/8207418003");
+});

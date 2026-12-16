@@ -33,7 +33,9 @@ export async function retrieveDiscoveryBoard(employer: Employer, fast = false): 
         const record = { result, expiresAt: Date.now() + BOARD_TTL_MS };
         snapshots.set(key, record);
         if (employer.provider === "greenhouse" && !enrichment.has(key)) {
-          const task = enrichGreenhouseDeadlines(employer, result.opportunities)
+          const task = enrichGreenhouseDeadlines(employer, result.opportunities, (sourceId, deadlineEvidence) => {
+            if (snapshots.get(key) === record) record.result = { ok: true, opportunities: record.result.opportunities.map(job => job.sourceId === sourceId ? { ...job, deadlineEvidence } : job) };
+          })
             .then(opportunities => {
               const enhanced: SuccessfulBoard = { ok: true, opportunities };
               if (snapshots.get(key) === record) record.result = enhanced;

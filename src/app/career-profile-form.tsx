@@ -31,6 +31,7 @@ export function CareerProfileForm({
           ? "Signed-in profiles save automatically to your account and are available on other devices. ATLAS sends your profile to Groq only when you choose Analyze relevance."
           : "When signed out, entries stay in this page until you reload or leave. Sign in to keep a permanent profile. ATLAS sends your profile to Groq only when you choose Analyze relevance."}
       </p>
+      <p className="profile-personalization">Results are automatically tailored to your profile across all filters. Matching terms are not confirmed qualifications.</p>
       <ResumeImport draft={draft} onApply={onChange} disabled={mode === "saving" || mode === "deleting" || mode === "loading" || mode === "error"} />
       <div className="profile-grid">
         <label>
@@ -56,7 +57,7 @@ export function CareerProfileForm({
       </div>
       <p id="skill-limits" className="muted">Up to {limits.skillCount} skills, {limits.skillLength} characters per skill.</p>
       <p className="profile-guidance">
-        Your profile ranks opportunities in your browser when Best profile match is selected. Enter career interests to use <strong>Analyze relevance</strong> for a detailed AI assessment.
+        Enter career interests to use <strong>Analyze relevance</strong> for a detailed AI assessment.
       </p>
       </fieldset>
       <p id="profile-status" className="profile-status" role="status" aria-live="polite">

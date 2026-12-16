@@ -2,7 +2,7 @@ import { classifyEmployment, classifyWorkplace, normalizeEmployment, normalizeWo
 import type { Employer } from "./companies";
 import type { BoardResult } from "./providers";
 import type { Opportunity } from "./types";
-import { detectApplicationDeadline } from "./deadline";
+import { deadlineDate, detectApplicationDeadline } from "./deadline";
 
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -64,8 +64,8 @@ const detailInFlight = new Map<string, Promise<ReturnType<typeof greenhousePubli
 let detailActive = 0;
 const detailQueue: Array<() => void> = [];
 
-async function withDetailPermit<T>(work: () => Promise<T>): Promise<T> {
-  if (detailActive >= 4) await new Promise<void>(resolve => detailQueue.push(resolve));
+async function withDetailPermit<T>(work: () => Promise<T>, prioritize = false): Promise<T> {
+  if (detailActive >= 4) await new Promise<void>(resolve => { if (prioritize) detailQueue.unshift(resolve); else detailQueue.push(resolve); });
   else detailActive++;
   try {
     return await work();
@@ -76,7 +76,17 @@ async function withDetailPermit<T>(work: () => Promise<T>): Promise<T> {
   }
 }
 
-async function readOfficialDeadline(boardId: string, jobId: string) {
+// Samsung publishes a deadline near the application form, outside the main
+// job content. Only accept its exact role-specific deadline statement.
+export function greenhouseFormDeadline(html: string) {
+  const text = plainText(html)?.replace(/\s+/g, " ") ?? "";
+  const statement = /\b(?:the\s+)?application deadline for this role is\s+[A-Za-z]+\s+\d{1,2},?\s+20\d{2}\b/i.exec(text)?.[0];
+  if (!statement) return null;
+  const evidence = detectApplicationDeadline(statement);
+  return evidence.status === "explicit" && deadlineDate(evidence) ? evidence : null;
+}
+
+export async function readOfficialDeadline(boardId: string, jobId: string) {
   const key = boardId + ":" + jobId;
   const cached = detailCache.get(key);
   if (cached && cached.expiresAt > Date.now()) return cached.value;
@@ -89,8 +99,12 @@ async function readOfficialDeadline(boardId: string, jobId: string) {
       if (!response.ok) return null;
       const payload: unknown = await response.json();
       if (!record(payload) || String(payload.id) !== jobId) return null;
-      const value = greenhousePublishedDeadline(payload.application_deadline);
-      detailCache.set(key, { value, expiresAt: Date.now() + DETAIL_TTL_MS });
+      let value = greenhousePublishedDeadline(payload.application_deadline);
+      if (!value && boardId === "samsungsemiconductor" && /^\d+$/.test(jobId)) {
+        const fallback = await fetch(`https://job-boards.greenhouse.io/samsungsemiconductor/jobs/${encodeURIComponent(jobId)}`, { cache: "no-store", redirect: "error", signal: AbortSignal.timeout(DETAIL_TIMEOUT_MS) });
+        if (fallback.ok) value = greenhouseFormDeadline(await fallback.text());
+      }
+      detailCache.set(key, { value, expiresAt: Date.now() + (value ? DETAIL_TTL_MS : 5 * 60 * 1000) });
       if (detailCache.size > 1500) {
         for (const [k, v] of detailCache) {
           if (v.expiresAt <= Date.now()) detailCache.delete(k);
@@ -101,7 +115,7 @@ async function readOfficialDeadline(boardId: string, jobId: string) {
     } catch {
       return null; // Keep the original public listing and textual evidence.
     }
-  });
+  }, boardId === "samsungsemiconductor");
   detailInFlight.set(key, retrieval);
   try {
     return await retrieval;
@@ -110,12 +124,16 @@ async function readOfficialDeadline(boardId: string, jobId: string) {
   }
 }
 
-export async function enrichGreenhouseDeadlines(employer: Employer, opportunities: Opportunity[]): Promise<Opportunity[]> {
+export async function enrichGreenhouseDeadlines(employer: Employer, opportunities: Opportunity[], onUpdate?: (sourceId: string, evidence: NonNullable<Awaited<ReturnType<typeof readOfficialDeadline>>>) => void): Promise<Opportunity[]> {
   if (!DEADLINE_ENRICHED_BOARDS.has(employer.boardId)) return opportunities;
   // Enrich only dates that couldn't already be read from public board contents.
   const eligible = opportunities.filter(o => o.deadlineEvidence.status === "not-detected").slice(0, MAX_DETAIL_LOOKUPS_PER_BOARD);
   if (!eligible.length) return opportunities;
-  const results = await Promise.all(eligible.map(o => readOfficialDeadline(employer.boardId, o.sourceId)));
+  const results = await Promise.all(eligible.map(async o => {
+    const evidence = await readOfficialDeadline(employer.boardId, o.sourceId);
+    if (evidence) onUpdate?.(o.sourceId, evidence);
+    return evidence;
+  }));
   const updated = new Map(eligible.flatMap((o, i) => results[i] ? [[o.sourceId, results[i]!]] : []));
   return opportunities.map(o => {
     const deadline = updated.get(o.sourceId);

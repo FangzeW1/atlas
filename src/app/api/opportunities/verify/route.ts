@@ -1,5 +1,6 @@
 import { verifyOpportunityAvailability } from "../../../../lib/availability";
 import { EMPLOYERS } from "../../../../lib/companies";
+import { readOfficialDeadline } from "../../../../lib/greenhouse";
 import { retrieveProviderOpportunities } from "../../../../lib/providers";
 
 export async function POST(request: Request) {
@@ -24,5 +25,8 @@ export async function POST(request: Request) {
     return Response.json({ error: "listing_not_found" }, { status: 404 });
   }
 
-  return Response.json(await verifyOpportunityAvailability(opportunity));
+  const availability = await verifyOpportunityAvailability(opportunity);
+  const deadlineEvidence = opportunity.deadlineEvidence.status === "not-detected" && employer.boardId === "samsungsemiconductor"
+    ? await readOfficialDeadline(employer.boardId, sourceId) : opportunity.deadlineEvidence;
+  return Response.json({ ...availability, ...(deadlineEvidence ? { deadlineEvidence } : {}) });
 }

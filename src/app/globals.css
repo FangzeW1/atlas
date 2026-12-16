@@ -168,7 +168,10 @@ blockquote { border-inline-start: 2px solid var(--accent); padding-inline-start:
 }
 
 .discovery-shell .intro { padding-block: clamp(1.25rem, 3vw, 2rem) 1.25rem; }
-.results-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem 1rem; margin-bottom: .75rem; }
+.results-heading { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: .35rem 1rem; margin-bottom: .75rem; }
+.results-heading-copy { min-width: 0; display: grid; gap: .25rem; }
+.results-heading .pagination-top { justify-self: end; align-self: start; }
+@media (max-width: 52rem) { .results-heading { grid-template-columns: minmax(0, 1fr); } .results-heading .pagination-top { justify-self: end; } }
 .results-heading .results-status { margin: 0; }
 .discovery-workspace .cards { margin-top: .75rem; }
 
@@ -303,7 +306,7 @@ body { background: #f4f7f8; }
 
 .results-heading .pagination-top { margin: 0; justify-items: end; gap: 0; }
 @media (max-width: 40rem) {
-  .results-heading .pagination-top { width: 100%; justify-items: center; }
+  .results-heading .pagination-top { width: 100%; justify-items: end; }
 }
 
 /* Keep completed analysis available without occupying browsing space. */
@@ -349,3 +352,7 @@ body { background: #f4f7f8; }
 .ranking-match { font-size: .85rem; color: var(--accent); margin-top: .55rem; overflow-wrap: anywhere; }
 
 .resume-import-body button.primary:disabled { background: #b6c3c1; color: #435457; border-color: #b6c3c1; opacity: 1; }
+
+.results-heading .pagination-buttons { justify-content: flex-end; }
+.resume-import-notice { font-size: .86rem; color: var(--muted); margin-top: .6rem; }
+.profile-personalization { margin-block: .5rem .75rem; font-size: .88rem; color: var(--accent); }

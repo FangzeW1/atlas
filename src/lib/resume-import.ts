@@ -178,7 +178,7 @@ export function suggestedDraft(extraction: ResumeExtraction) {
 }
 
 // A conservative, extractive fallback for unavailable AI. All values and quotes
-// are copied from redacted text, never inferred; review remains mandatory.
+// are copied from redacted text, never inferred; users explicitly authorize applying them and can edit or undo.
 export function extractResumeLocally(source: string): ResumeExtraction | null {
   const output: ResumeExtraction = { skills: [], education: [], experience: [], careerInterests: [] };
   const vocabulary = /(?<![\p{L}\p{N}_])(?:C\+\+|C#|\.NET|JavaScript|TypeScript|Node\.js|Next\.js|React(?:\.js)?|Vue(?:\.js)?|Python|Java|HTML5?|CSS3?|SQL|PostgreSQL|MySQL|SQLite|MongoDB|LanceDB|Django|Flask|FastAPI|Docker|Kubernetes|Traefik|Linux|GitHub(?: Actions)?|Git|AWS|Azure|Google Cloud|REST(?: APIs?)?|GraphQL|PowerShell|Bash|Excel|Tableau|Power BI|TensorFlow|PyTorch|RAG|machine learning|data analysis|project management|customer service|technical support)(?![\p{L}\p{N}_])/giu;
@@ -190,19 +190,19 @@ export function extractResumeLocally(source: string): ResumeExtraction | null {
   }
   for (const match of source.matchAll(vocabulary)) add("skills", match[0], match[0], 30);
   let section: "education" | "experience" | "skills" | null = null;
-  for (const raw of source.split("\n")) {
+  for (const raw of source.split(/\n|(?=\b(?:TECHNICAL SKILLS|EDUCATION|PROFESSIONAL EXPERIENCE|WORK EXPERIENCE|SELECTED PROJECTS|PROJECTS|PROFESSIONAL SUMMARY)\b)/)) {
     const line = raw.trim();
     if (!line) continue;
-    const heading = line.match(/^(technical skills|skills|education|work experience|professional experience|employment|experience|projects|selected projects|certifications|professional summary|summary|objective|awards|activities)\s*(?::\s*(.*))?$/i);
+    const heading = line.match(/^(technical skills|skills|education|work experience|professional experience|employment|experience|projects|selected projects|certifications|professional summary|summary|objective|awards|activities)\s*(?::\s*(.*))?$/i) ?? line.match(/^(TECHNICAL SKILLS|EDUCATION|PROFESSIONAL EXPERIENCE|WORK EXPERIENCE|SELECTED PROJECTS|PROJECTS|PROFESSIONAL SUMMARY)\s+(.+)$/);
     let content = line;
     if (heading) {
       const name = heading[1].toLowerCase();
       section = name.includes("skills") ? "skills" : name === "education" ? "education" :
         /experience|employment|projects/.test(name) ? "experience" : null;
       content = heading[2] ?? "";
-    } else if (/^[A-Z][A-Z\s/&-]{3,}$/.test(line)) { section = null; continue; }
+    } else if (/^[A-Z][A-Z\s/&-]{3,}$/.test(line) && section !== "education") { section = null; continue; }
     if (!content) continue;
-    if (section === "education" || /\b(?:Bachelor(?:'s)?|Master(?:'s)?|Associate(?:'s)?|B\.S\.|B\.A\.|M\.S\.|PhD)\b/i.test(content)) {
+    if (section === "education" || /\b(?:Bachelor(?:'s)?|Master(?:'s)?|Associate(?:'s)?|BS|BA|MS|PhD)\b|\b(?:B\.S\.|B\.A\.|M\.S\.)|\b(?:university|college|institute of technology)\b/i.test(content)) {
       add("education", content.slice(0, 280), content.slice(0, 280), 5);
     } else if (section === "experience" || /^(?:[•*–-]\s*)?(?:built|developed|implemented|designed|created|deployed|managed|maintained|tested|led|supported|automated)\b/i.test(content)) {
       add("experience", content.slice(0, 280), content.slice(0, 280), 5);

@@ -1,17 +1,9 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { analysisRequestLimits, type ProfileDraft } from "../lib/career-profile";
+import { useEffect, useRef, useState } from "react";
+import type { ProfileDraft } from "../lib/career-profile";
 import type { ResumeExtraction } from "../lib/resume-import";
-
-function suggestedDraft(extraction: ResumeExtraction): ProfileDraft {
-  return {
-    skills: extraction.skills.map((item) => item.value).join(", "),
-    education: extraction.education.map((item) => item.value).join("\n"),
-    experience: extraction.experience.map((item) => item.value).join("\n"),
-    careerInterests: extraction.careerInterests.map((item) => item.value).join(", "),
-  };
-}
+import { mergeResumeProfile } from "../lib/resume-profile";
 
 const errors: Record<string, string> = {
   invalid_origin: "The request could not be verified. Reload the page.",
@@ -42,19 +34,23 @@ export function ResumeImport({ draft, onApply, disabled }: {
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [basic, setBasic] = useState(false);
-  const [extraction, setExtraction] = useState<ResumeExtraction | null>(null);
-  const [review, setReview] = useState<ProfileDraft | null>(null);
-  const [includeInterests, setIncludeInterests] = useState(false);
+  const [notice, setNotice] = useState("");
   const [replace, setReplace] = useState(false);
+  const [undo, setUndo] = useState<{ before: ProfileDraft; after: ProfileDraft } | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  const latest = useRef({ draft, disabled, onApply });
+  const inFlight = useRef<AbortController | null>(null);
+  useEffect(() => { latest.current = { draft, disabled, onApply }; }, [draft, disabled, onApply]);
+  useEffect(() => () => inFlight.current?.abort(), []);
 
   async function importResume() {
-    if (busy || disabled || !consent || (!file && pasted.trim().length < 60)) return;
+    if (inFlight.current || disabled || !consent || (!file && pasted.trim().length < 60)) return;
+    const controller = new AbortController();
+    inFlight.current = controller;
     setBusy(true);
     setError("");
-    setExtraction(null);
-    setReview(null);
+    setNotice("");
+    setUndo(null);
     try {
       let body: BodyInit;
       const headers: Record<string, string> = {};
@@ -67,100 +63,65 @@ export function ResumeImport({ draft, onApply, disabled }: {
         body = JSON.stringify({ text: pasted });
       }
       const response = await fetch("/api/resume-import", {
-        method: "POST", headers, body, cache: "no-store", signal: AbortSignal.timeout(40_000),
+        method: "POST", headers, body, cache: "no-store",
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(40_000)]),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(errors[data.error] ?? "Could not import the resume.");
-      if (!data.extraction || !Array.isArray(data.extraction.skills) ||
-          !Array.isArray(data.extraction.careerInterests)) throw new Error("Unexpected extraction response.");
-      const suggestion = suggestedDraft(data.extraction as ResumeExtraction);
-      setBasic(data.method === "basic");
-      setExtraction(data.extraction);
-      setReview({ ...suggestion, careerInterests: "" });
-      setIncludeInterests(false);
+      if (!data.extraction || !["skills", "education", "experience", "careerInterests"].every(key => Array.isArray(data.extraction[key]))) throw new Error("Unexpected extraction response.");
+      if (controller.signal.aborted) return;
+      // Never apply a response to a profile changed or switched during the request.
+      if (latest.current.draft !== draft || latest.current.disabled) throw new Error("Your profile changed during import. Please try again.");
+      const next = mergeResumeProfile(draft, data.extraction as ResumeExtraction, replace);
+      if (JSON.stringify(next) === JSON.stringify(draft)) {
+        setNotice("No new details were added. Edit your profile directly or re-import with replacement selected.");
+      } else {
+        latest.current.onApply(next);
+        setUndo({ before: draft, after: next });
+        setNotice(data.method === "basic" ? "Resume imported using basic extraction. Check the fields below for missing details." : "Resume imported. Results are now tailored to your updated profile.");
+      }
       setPasted("");
       setFile(null);
+      setConsent(false);
+      setReplace(false);
+      setOpen(false);
       if (input.current) input.current.value = "";
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Resume import failed.");
+      if (!controller.signal.aborted) setError(caught instanceof Error ? caught.message : "Resume import failed.");
     } finally {
-      setBusy(false);
+      if (inFlight.current === controller) inFlight.current = null;
+      if (!controller.signal.aborted) setBusy(false);
     }
   }
-  function apply() {
-    if (!review) return;
-    const proposed = { ...review, careerInterests: includeInterests ? review.careerInterests : "" };
-    const next: ProfileDraft = { ...draft };
-    for (const key of Object.keys(next) as (keyof ProfileDraft)[]) {
-      if (proposed[key].trim() && (replace || !draft[key].trim())) next[key] = proposed[key].trim();
-    }
-    // Keep current interests even when replacement is chosen if suggestions were not confirmed.
-    if (!includeInterests) next.careerInterests = draft.careerInterests;
-    onApply(next);
-    setReview(null);
-    setExtraction(null);
-    setOpen(false);
-    setReplace(false);
-  }
+  const canUndo = undo && JSON.stringify(draft) === JSON.stringify(undo.after);
 
   return (
     <section className="resume-import" aria-label="Import resume">
-      <button type="button" className="secondary" aria-expanded={open} onClick={() => setOpen(!open)} disabled={disabled}>
+      <button type="button" className="secondary" aria-expanded={open} onClick={() => setOpen(!open)} disabled={disabled || busy}>
         {open ? "Hide resume import" : "Import resume (PDF, DOCX or text)"}
       </button>
+      {notice && <p className="resume-import-notice" role="status">{notice}</p>}
+      {undo && canUndo && <button type="button" className="secondary" disabled={disabled || busy} onClick={() => { onApply(undo.before); setUndo(null); setNotice("Resume import undone."); }}>Undo import</button>}
       {open && <div className="resume-import-body">
-        <p className="muted">Save typing by extracting skills, education and experience. You review everything before applying it to your career profile. Manual entry remains available.</p>
-        {!review && <>
-          <label>Choose resume file (PDF or DOCX, max 1.5 MB)
-            <input ref={input} type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-              disabled={busy} onChange={(event) => { const chosen = event.target.files?.[0] ?? null; setFile(chosen); if (chosen) setPasted(""); setError(""); }} />
-          </label>
-          {file && <button type="button" className="secondary" disabled={busy} onClick={() => { setFile(null); if (input.current) input.current.value = ""; setError(""); }}>Remove selected file</button>}
-          <p className="muted">Or paste resume text instead:</p>
-          <textarea aria-label="Pasted resume text" rows={4} maxLength={14_000} value={pasted}
-            disabled={busy} onChange={(event) => { setPasted(event.target.value); setError(""); if (event.target.value.trim()) { setFile(null); if (input.current) input.current.value = ""; } }} />
-          <label className="resume-consent">
-            <input type="checkbox" checked={consent} disabled={busy} onChange={(event) => setConsent(event.target.checked)} />
-            I agree to send redacted resume text to Groq for one-time AI extraction.
-          </label>
-          <p className="muted">ATLAS removes common contact details before sending text to Groq, but redaction may be incomplete. Remove sensitive information before importing. Resume files and raw text are not saved; only profile fields you explicitly apply may be saved if signed in. No OCR.</p>
-          <button className="primary" type="button" aria-busy={busy} disabled={busy || disabled || !consent || (!file && pasted.trim().length < 60)}
-            onClick={() => void importResume()}>{busy ? "Extracting…" : "Extract resume details"}</button>
-        </>}
-        {review && extraction && <>
-          <h3>Review extracted details</h3>
-          {basic && <p className="muted" role="status">AI extraction was unavailable. Basic text extraction found these details; review and add anything missing before applying.</p>}
-          <p className="muted">Edit the suggestions and review the quoted resume evidence. Nothing changes in your existing profile until you select Apply.</p>
-          <div className="resume-review">
-            {(["skills", "education", "experience"] as const).map((key) =>
-              <label key={key}>{key[0].toUpperCase() + key.slice(1)}
-                <textarea rows={key === "skills" ? 2 : 3} value={review[key]}
-                  maxLength={key === "skills" ? 3_500 : analysisRequestLimits[key]}
-                  onChange={(event) => setReview({ ...review, [key]: event.target.value })} />
-                <span className="muted">Evidence: {extraction[key].map((i) => "“" + i.quote + "”").join(" · ") || "None found"}</span>
-              </label>)}
-            <label className="resume-consent">
-              <input type="checkbox" checked={includeInterests} onChange={(event) => {
-                setIncludeInterests(event.target.checked);
-                if (event.target.checked && !review.careerInterests) setReview({ ...review, careerInterests: suggestedDraft(extraction).careerInterests });
-              }} />
-              Review and include inferred career interests (optional; suggestions, not resume facts)
-            </label>
-            {includeInterests && <label>Suggested career interests
-              <input value={review.careerInterests} maxLength={analysisRequestLimits.careerInterests}
-                onChange={(event) => setReview({ ...review, careerInterests: event.target.value })} />
-              <span className="muted">Evidence: {extraction.careerInterests.map((i) => "“" + i.quote + "”").join(" · ") || "None found"}</span>
-            </label>}
-            <label className="resume-consent">
-              <input type="checkbox" checked={replace} onChange={(event) => setReplace(event.target.checked)} />
-              Replace existing nonempty career-profile fields (default: fill empty fields only)
-            </label>
-          </div>
-          <div className="actions">
-            <button className="primary" type="button" disabled={disabled} onClick={apply}>Apply reviewed details</button>
-            <button className="secondary" type="button" onClick={() => { setReview(null); setExtraction(null); }}>Discard suggestions</button>
-          </div>
-        </>}
+        <p className="muted">Import a resume to fill your skills, education and experience automatically. You can edit or undo the imported details.</p>
+        <label>Choose resume file (PDF or DOCX, max 1.5 MB)
+          <input ref={input} type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            disabled={busy} onChange={(event) => { const chosen = event.target.files?.[0] ?? null; setFile(chosen); if (chosen) setPasted(""); setError(""); }} />
+        </label>
+        {file && <button type="button" className="secondary" disabled={busy} onClick={() => { setFile(null); if (input.current) input.current.value = ""; setError(""); }}>Remove selected file</button>}
+        <textarea aria-label="Pasted resume text" placeholder="Or paste resume text" rows={4} maxLength={14_000} value={pasted}
+          disabled={busy} onChange={(event) => { setPasted(event.target.value); setError(""); if (event.target.value.trim()) { setFile(null); if (input.current) input.current.value = ""; } }} />
+        {(draft.skills.trim() || draft.education.trim() || draft.experience.trim()) && <label className="resume-consent">
+          <input type="checkbox" checked={replace} disabled={busy} onChange={event => setReplace(event.target.checked)} />
+          Replace existing skills, education and experience where new details are found. Otherwise, add new skills and fill empty fields only.
+        </label>}
+        <label className="resume-consent">
+          <input type="checkbox" checked={consent} disabled={busy} onChange={(event) => setConsent(event.target.checked)} />
+          I agree to send redacted resume text to Groq for one-time AI extraction and automatically fill my profile.
+        </label>
+        <p className="muted">Common contact details are removed, but redaction may be incomplete. Remove sensitive information before importing. Resume files and raw text are not saved. Imported profile fields save automatically if signed in. No OCR.</p>
+        <button className="primary" type="button" aria-busy={busy} disabled={busy || disabled || !consent || (!file && pasted.trim().length < 60)}
+          onClick={() => void importResume()}>{busy ? "Importing…" : "Import and personalize results"}</button>
         {error && <p className="profile-status" role="alert">{error}</p>}
       </div>}
     </section>

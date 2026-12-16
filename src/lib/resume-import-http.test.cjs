@@ -110,3 +110,26 @@ test("provider errors fall back to reviewable exact matches without exposing per
     if (originalModel === undefined) delete process.env.GROQ_MODEL; else process.env.GROQ_MODEL = originalModel;
   }
 });
+
+
+test("resume AI retries rejected JSON mode once and still validates evidence", async t => {
+  const key = process.env.GROQ_API_KEY, model = process.env.GROQ_MODEL;
+  process.env.GROQ_API_KEY = "test-only"; process.env.GROQ_MODEL = "test-model";
+  let calls = 0;
+  t.mock.method(globalThis, "fetch", async (_url, options) => {
+    const body = JSON.parse(options.body);
+    calls++;
+    if (calls === 1) { assert.ok(body.response_format); return new Response(null, { status: 400 }); }
+    assert.equal(body.response_format, undefined);
+    return Response.json({ choices: [{ message: { content: JSON.stringify({ skills: [{ value: "Python", quote: "Python" }], education: [], experience: [], careerInterests: [] }) } }] });
+  });
+  try {
+    const response = await handleResumeImport(post(source));
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).method, "ai");
+    assert.equal(calls, 2);
+  } finally {
+    if (key === undefined) delete process.env.GROQ_API_KEY; else process.env.GROQ_API_KEY = key;
+    if (model === undefined) delete process.env.GROQ_MODEL; else process.env.GROQ_MODEL = model;
+  }
+});

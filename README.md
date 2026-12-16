@@ -16,7 +16,7 @@ and save interesting listings privately.
 | Discover | Explore registered employers across industries through Lever, Greenhouse, and Ashby job boards, with practical filters and optional resume/profile-based relevance ranking. |
 | Verify | Check application-page availability and inspect supporting evidence. |
 | Analyze | Receive personalized, evidence-grounded AI analysis based on an optional career profile. |
-| Import resume | Extract supported skills, education, experience and optional suggested career interests from a PDF, DOCX or pasted text, then review before applying. |
+| Import resume | Extract supported skills, education, experience and optional suggested career interests from a PDF, DOCX or pasted text, then automatically fill editable profile fields with explicit consent. |
 | Save | Create an account to privately save listings and a career profile, including autosaving edits and profile deletion. |
 
 ATLAS separates AI-generated analysis from independently checked availability
@@ -313,7 +313,7 @@ ATLAS checks server-side. Entries with unsupported evidence are rejected.
 Career interests inferred from resume material are suggestions and must be
 explicitly selected before application. Every result is editable; existing
 nonempty profile fields are not overwritten by default. Once a user applies
-reviewed fields, normal account autosaving applies to signed-in users.
+imported profile fields, normal account autosaving applies to signed-in users.
 Applications for signed-out visitors use temporary page-memory profiles.
 
 Encrypted/scanned PDFs, OCR, ZIP-based legacy Word files, embedded graphics,
@@ -324,6 +324,6 @@ redacted text under its own data-handling terms.
 
 ### Profile-based discovery
 
-Best profile match is the default sorting option. ATLAS ranks the full filtered list in the browser before pagination, using weighted exact words and phrases from skills, interests, experience and education. Title matches weigh more than description matches, and common terms weigh less. Zero-match listings remain visible; an empty or unmatched profile falls back to closing soonest. Ranking does not send profile text to an AI service or change profile persistence. It is a lexical discovery aid, not a qualification or hiring-probability score. Detailed AI analysis remains a separate, opt-in action.
+Profile matching applies automatically to every filtered list. The selected sort order breaks relevance ties. ATLAS ranks the full filtered list in the browser before pagination, using weighted exact words and phrases from skills, interests, experience and education. Title matches weigh more than description matches, and common terms weigh less. Zero-match listings remain visible; an empty or unmatched profile uses the selected sort order. Ranking does not send profile text to an AI service or change profile persistence. It is a lexical discovery aid, not a qualification or hiring-probability score. Detailed AI analysis remains a separate, opt-in action.
 
-Discovery returns available boards within a short response budget and updates listings in the background as slower sources and optional deadline details complete. The interface indicates when results are still arriving. Resume import uses conservative exact-text extraction as a fallback if the AI service is unavailable; fallback suggestions are limited and still require review before applying.
+Discovery returns available boards within a short response budget and updates listings in the background as slower sources and optional deadline details complete. The interface indicates when results are still arriving. Resume import uses conservative exact-text extraction as a fallback if the AI service is unavailable; fallback suggestions are limited and can be edited or undone after importing.

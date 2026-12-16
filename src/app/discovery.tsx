@@ -61,7 +61,7 @@ const fields = [
   string | readonly (readonly [value: string, label: string])[],
 ][];
 
-type SortOrder = "relevance" | "deadline" | "newest" | "employer";
+type SortOrder = "deadline" | "newest" | "employer";
 
 type Results = { updating?: boolean; employers: EmployerRetrievalStatus[]; opportunities: Opportunity[]; deadlineStats?: { confirmedUpcoming: number } };
 type SearchState =
@@ -70,7 +70,7 @@ type SearchState =
 
 export function Discovery() {
   const saved = useSavedOpportunities();
-  const [sort, setSort] = useState<SortOrder>("relevance");
+  const [sort, setSort] = useState<SortOrder>("deadline");
   const [pagination, setPagination] = useState<{ page: number; draft: ProfileDraft | null }>({ page: 1, draft: null });
   const resultsHeading = useRef<HTMLHeadingElement>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -80,7 +80,7 @@ export function Discovery() {
 
   const profile = useCareerProfile();
   const { draft } = profile;
-  const rankingDraft = sort === "relevance" ? draft : null;
+  const rankingDraft = draft;
   const page = pagination.draft === rankingDraft ? pagination.page : 1;
   function setPage(next: number) { setPagination({ page: next, draft: rankingDraft }); }
   const prepared = prepareCareerProfile(draft);
@@ -120,7 +120,7 @@ export function Discovery() {
 
     let timer: ReturnType<typeof setTimeout> | undefined;
     let received = false;
-    const deadline = Date.now() + 45_000;
+    const deadline = Date.now() + 90_000;
     async function load() {
       try {
         const response = await fetch(`/api/opportunities?${search.query}`, {
@@ -169,10 +169,9 @@ export function Discovery() {
   const index = useMemo(() => opportunities ? indexOpportunities(opportunities) : [], [opportunities]);
   const ordered = useMemo(() => {
     if (!opportunities) return [];
-    if (sort === "relevance" && terms.length) return rankOpportunities(index, terms);
-    const entries = opportunities.map(opportunity => ({ opportunity, score: 0, matchedTerms: [] as string[] }));
-    if (sort === "newest") entries.sort((a, b) => (b.opportunity.listingCreatedAt ?? "").localeCompare(a.opportunity.listingCreatedAt ?? ""));
-    if (sort === "employer") entries.sort((a, b) => a.opportunity.companyName.localeCompare(b.opportunity.companyName) || a.opportunity.title.localeCompare(b.opportunity.title));
+    const entries = terms.length ? rankOpportunities(index, terms) : opportunities.map(opportunity => ({ opportunity, score: 0, matchedTerms: [] as string[] }));
+    if (sort === "newest") entries.sort((a, b) => b.score - a.score || (b.opportunity.listingCreatedAt ?? "").localeCompare(a.opportunity.listingCreatedAt ?? ""));
+    if (sort === "employer") entries.sort((a, b) => b.score - a.score || a.opportunity.companyName.localeCompare(b.opportunity.companyName) || a.opportunity.title.localeCompare(b.opportunity.title));
     return entries;
   }, [opportunities, sort, terms, index]);
   const count = ordered.length;
@@ -214,7 +213,7 @@ export function Discovery() {
       : "The boards that loaded returned no opportunities.";
   }
   if (failed.length && !allFailed) status += " Some employer boards couldn’t be loaded.";
-  if (results?.updating && count) status += " More listings or deadline details may still arrive.";
+
 
   return (
     <>
@@ -223,7 +222,7 @@ export function Discovery() {
       <button className="secondary mobile-control" type="button" aria-expanded={filtersOpen} aria-controls="discovery-filters" onClick={() => setFiltersOpen(!filtersOpen)}>Filters {filtersOpen ? "−" : "+"}</button>
       <div id="discovery-filters" className={`mobile-control-panel ${filtersOpen ? "is-open" : ""}`}>
       <form className="panel filters" aria-labelledby="filter-title" onSubmit={submit}
-        onReset={() => { setSort("relevance"); searchFor(""); }}>
+        onReset={() => { setSort("deadline"); searchFor(""); }}>
         <h2 id="filter-title">Filter opportunities</h2>
         <div className="filter-grid">
           {fields.map(([name, label, control]) => (
@@ -242,9 +241,8 @@ export function Discovery() {
             </label>
           ))}
         </div>
-        <label className="filter-sort">Sort opportunities
+        <label className="filter-sort">{terms.length ? "Sort equally relevant results" : "Sort opportunities"}
           <select name="sort" value={sort} onChange={event => { setSort(event.target.value as SortOrder); setPagination({ page: 1, draft: null }); }}>
-            <option value="relevance">Best profile match</option>
             <option value="deadline">Closing soonest</option>
             <option value="newest">Recently posted</option>
             <option value="employer">Employer A–Z</option>
@@ -269,11 +267,14 @@ export function Discovery() {
       </p>
 
         <div className="results-heading">
-          <h2 id="results-title" ref={resultsHeading} tabIndex={-1}>Opportunities</h2>
-          <p className="results-status" role="status">{status}{count > 0 && pageCount > 1 ? ` Page ${currentPage} of ${pageCount}.` : ""}</p>
+          <div className="results-heading-copy">
+            <h2 id="results-title" ref={resultsHeading} tabIndex={-1}>Opportunities</h2>
+            <p className="results-status" role="status">{status}{count > 0 && pageCount > 1 ? ` Page ${currentPage} of ${pageCount}.` : ""}</p>
+            {results?.updating && count > 0 && <p className="results-status" role="status">More listings or deadline details may arrive.</p>}
+          </div>
           {renderPagination(true)}
         </div>
-        {results && count > 0 && sort === "relevance" && <p className="ranking-note" role="status">{!terms.length ? "Add skills, experience, education or interests to personalize results. Showing closing soonest for now." : ordered[0]?.score ? "Ranked by matching profile terms in listings, not by confirmed qualifications." : "No profile terms matched these listings. Showing closing soonest."}</p>}
+        {results && count > 0 && terms.length > 0 && !ordered[0]?.score && <p className="ranking-note" role="status">No profile terms matched these listings.</p>}
         {failed.length > 0 && (
           <details className="source-warning">
             <summary>Unavailable boards ({failed.length})</summary>
@@ -352,7 +353,7 @@ function OpportunityCard({ opportunity, matchedTerms, analysis, analysisDisabled
 }) {
   const [expanded, setExpanded] = useState(true);
   const panelId = useId();
-  const [check, setCheck] = useState<AvailabilityVerification | "checking" | "error" | null>(null);
+  const [check, setCheck] = useState<(AvailabilityVerification & { deadlineEvidence?: Opportunity["deadlineEvidence"] }) | "checking" | "error" | null>(null);
   const listing = httpsLink(opportunity.sourceUrl);
   const application = httpsLink(opportunity.applicationUrl);
   const locations = [opportunity.location, ...(opportunity.additionalLocations ?? [])].filter(Boolean);
@@ -398,7 +399,7 @@ function OpportunityCard({ opportunity, matchedTerms, analysis, analysisDisabled
       <div className="evidence">
         <div>
           <h4>Application deadline</h4>
-          <ApplicationDeadline evidence={opportunity.deadlineEvidence} />
+          <ApplicationDeadline evidence={opportunity.deadlineEvidence.status === "not-detected" && check && typeof check === "object" && check.deadlineEvidence ? check.deadlineEvidence : opportunity.deadlineEvidence} />
         </div>
         <div>
           <h4>Application page</h4>
