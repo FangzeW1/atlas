@@ -144,6 +144,20 @@ blockquote { border-inline-start: 2px solid var(--accent); padding-inline-start:
 .discovery-sidebar .filter-grid, .discovery-sidebar .profile-grid { grid-template-columns: minmax(0, 1fr); }
 .discovery-sidebar .filters, .discovery-sidebar .profile { padding: 1rem; }
 .discovery-workspace > .results { padding-block: 0; }
+
+/* Wide screens: filters left, opportunities center, career profile right.
+   Keep the existing grouped controls and collapsible layout on smaller screens. */
+@media (min-width: 75rem) {
+  .discovery-workspace {
+    grid-template-columns: minmax(14rem, 16rem) minmax(0, 1fr) minmax(17rem, 19rem);
+    gap: clamp(1rem, 1.5vw, 1.5rem);
+  }
+  .discovery-sidebar { display: contents; }
+  .discovery-sidebar > #discovery-filters { grid-column: 1; grid-row: 1; min-width: 0; }
+  .discovery-workspace > .results { grid-column: 2; grid-row: 1; }
+  .discovery-sidebar > #discovery-profile { grid-column: 3; grid-row: 1; min-width: 0; }
+  .discovery-sidebar .profile { margin-top: 0; }
+}
 @media (max-width: 56rem) {
   .discovery-workspace { grid-template-columns: minmax(0, 1fr); }
   .discovery-sidebar .filter-grid, .discovery-sidebar .profile-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
