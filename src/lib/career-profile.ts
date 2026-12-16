@@ -25,7 +25,7 @@ export function prepareCareerProfile(draft: ProfileDraft):
   const experience = draft.experience.trim();
   const education = draft.education.trim();
 
-  if (!careerInterests) return { error: "Enter your career interests to analyze a listing." };
+  if (!careerInterests && !skills.length && !experience && !education) return { error: "Add at least one profile detail to analyze a listing." };
   if (careerInterests.length > limits.careerInterests) {
     return { error: `Keep career interests to ${limits.careerInterests} characters or fewer.` };
   }

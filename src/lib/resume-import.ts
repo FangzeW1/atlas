@@ -192,7 +192,7 @@ export function extractResumeLocally(source: string): ResumeExtraction | null {
   let section: "education" | "experience" | "skills" | null = null;
   for (const raw of source.split(/\n|(?=\b(?:TECHNICAL SKILLS|EDUCATION|PROFESSIONAL EXPERIENCE|WORK EXPERIENCE|SELECTED PROJECTS|PROJECTS|PROFESSIONAL SUMMARY)\b)/)) {
     const line = raw.trim();
-    if (!line) continue;
+    if (!line || /^[-_─—–=•*\s]{3,}$/.test(line)) continue;
     const heading = line.match(/^(technical skills|skills|education|work experience|professional experience|employment|experience|projects|selected projects|certifications|professional summary|summary|objective|awards|activities)\s*(?::\s*(.*))?$/i) ?? line.match(/^(TECHNICAL SKILLS|EDUCATION|PROFESSIONAL EXPERIENCE|WORK EXPERIENCE|SELECTED PROJECTS|PROJECTS|PROFESSIONAL SUMMARY)\s+(.+)$/);
     let content = line;
     if (heading) {

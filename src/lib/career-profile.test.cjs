@@ -55,7 +55,6 @@ test("profile conversion trims text and skills and sends the existing request co
 
 test("profile input respects required, field, skill and encoded body limits", () => {
   const invalid = [
-    { careerInterests: "  " },
     { careerInterests: "x".repeat(analysisRequestLimits.careerInterests + 1) },
     { skills: Array(analysisRequestLimits.skillCount + 1).fill("SQL").join(",") },
     { skills: "x".repeat(analysisRequestLimits.skillLength + 1) },
@@ -71,7 +70,7 @@ test("profile input respects required, field, skill and encoded body limits", ()
 
 test("career profile explains how to use the listing analysis after the fields", () => {
   const markup = renderToStaticMarkup(createElement(CareerProfileForm, { draft, onChange() {} }));
-  const guidance = "Enter career interests to use <strong>Analyze relevance</strong> for a detailed AI assessment.";
+  const guidance = "Fill in any profile field to use <strong>Analyze relevance</strong> for a detailed AI assessment.";
   assert.ok(markup.includes(guidance));
   assert.ok(markup.indexOf(guidance) > markup.lastIndexOf("</textarea>"));
 });
@@ -159,4 +158,23 @@ test("qualification cards distinguish supported, partial, unknown and potential 
     assert.match(markup, new RegExp(`Explanation ${index}`));
   }
   assert.doesNotMatch(markup, /Profile evidence 3/);
+});
+
+
+test("any single meaningful profile field enables listing analysis; all-empty profiles are rejected", () => {
+  const blank = { careerInterests: "", skills: "", experience: "", education: "" };
+  for (const field of Object.keys(blank)) {
+    const prepared = prepareCareerProfile({ ...blank, [field]: "Python" });
+    assert.ok(prepared.profile, field);
+    const body = JSON.parse(serializeAnalysisRequest(opportunity, prepared.profile));
+    assert.ok(parseAnalysisRequest(body), field);
+    if (field !== "careerInterests") assert.equal(prepared.profile.careerInterests, "");
+    assert.ok(parseAnalysisRequest({ ...body, profile: { [field]: field === "skills" ? ["Python"] : "Python" } }), field);
+  }
+  assert.ok(prepareCareerProfile(blank).error);
+  assert.ok(prepareCareerProfile({ ...blank, skills: " , , ", education: " " }).error);
+  const request = { sourceProvider: "lever", employer: "Duetti", sourceId: "listing-a" };
+  assert.equal(parseAnalysisRequest({ ...request, profile: { careerInterests: " ", skills: [], experience: " ", education: "" } }), null);
+  assert.equal(parseAnalysisRequest({ ...request, profile: {} }), null);
+  assert.equal(parseAnalysisRequest({ ...request, profile: { skills: ["Python"], careerInterests: null } }), null);
 });

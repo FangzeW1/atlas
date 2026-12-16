@@ -14,7 +14,7 @@ export function mergeResumeProfile(draft: ProfileDraft, extraction: ResumeExtrac
     if (existing.length <= analysisRequestLimits.skillCount) next.skills = [...unique.values()].slice(0, analysisRequestLimits.skillCount).join(", ");
   }
   for (const key of ["education", "experience"] as const) {
-    const imported = extraction[key].map(item => item.value.trim()).filter(value => value && safeValue(value)).join("\n");
+    const imported = extraction[key].map(item => item.value.split("\n").filter(line => !/^[-_─—–=•*\s]{3,}$/.test(line.trim())).join("\n").trim()).filter(value => value && safeValue(value)).join("\n");
     if (imported && (replace || !draft[key].trim())) next[key] = imported.slice(0, analysisRequestLimits[key]);
   }
   return next;

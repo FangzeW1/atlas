@@ -35,7 +35,7 @@ export function CareerProfileForm({
       <ResumeImport draft={draft} onApply={onChange} disabled={mode === "saving" || mode === "deleting" || mode === "loading" || mode === "error"} />
       <div className="profile-grid">
         <label>
-          Career interests (optional for search)
+          Career interests (optional)
           <input value={draft.careerInterests} maxLength={limits.careerInterests}
             onChange={(event) => onChange({ ...draft, careerInterests: event.target.value })} />
         </label>
@@ -57,7 +57,7 @@ export function CareerProfileForm({
       </div>
       <p id="skill-limits" className="muted">Up to {limits.skillCount} skills, {limits.skillLength} characters per skill.</p>
       <p className="profile-guidance">
-        Enter career interests to use <strong>Analyze relevance</strong> for a detailed AI assessment.
+        Fill in any profile field to use <strong>Analyze relevance</strong> for a detailed AI assessment.
       </p>
       </fieldset>
       <p id="profile-status" className="profile-status" role="status" aria-live="polite">

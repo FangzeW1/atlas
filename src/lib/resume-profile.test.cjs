@@ -20,3 +20,12 @@ test("automatic import merges skills and fills empty fields without changing dec
 test("explicit replacement never clears fields missing from the resume", () => {
   assert.deepEqual(mergeResumeProfile(draft, { ...extraction, education: [] }, true), { skills: "python, SQL", education: "Existing degree", experience: "Built applications", careerInterests: "Web development" });
 });
+
+
+test("import strips decorative separator lines without changing the underlying details", () => {
+  const blank = { skills: "", education: "", experience: "", careerInterests: "" };
+  const value = { skills: [], education: [item("-------\nBachelor of Science")], experience: [item("──────"), item("Built applications\n________")], careerInterests: [] };
+  const merged = mergeResumeProfile(blank, value, false);
+  assert.equal(merged.education, "Bachelor of Science");
+  assert.equal(merged.experience, "Built applications");
+});
