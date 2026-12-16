@@ -178,3 +178,11 @@ test("any single meaningful profile field enables listing analysis; all-empty pr
   assert.equal(parseAnalysisRequest({ ...request, profile: {} }), null);
   assert.equal(parseAnalysisRequest({ ...request, profile: { skills: ["Python"], careerInterests: null } }), null);
 });
+
+
+test("resume shortcut can render the import controls open without requiring a resume", () => {
+  const markup = renderToStaticMarkup(createElement(CareerProfileForm, { draft, onChange() {}, resumeOpen: true, onResumeOpenChange() {} }));
+  assert.match(markup, /id="resume-import-toggle"[^>]*aria-expanded="true"/);
+  assert.match(markup, /Import and personalize results/);
+  assert.match(markup, /Career interests \(optional\)/);
+});

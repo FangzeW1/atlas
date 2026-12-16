@@ -23,12 +23,16 @@ const errors: Record<string, string> = {
   invalid_analysis_response: "The extraction did not pass evidence validation. Try again or enter details manually.",
 };
 
-export function ResumeImport({ draft, onApply, disabled }: {
+export function ResumeImport({ draft, onApply, disabled, controlledOpen, onOpenChange }: {
   draft: ProfileDraft;
   onApply: (next: ProfileDraft) => void;
   disabled: boolean;
+  controlledOpen?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [localOpen, setLocalOpen] = useState(false);
+  const open = controlledOpen ?? localOpen;
+  function setOpen(next: boolean) { if (onOpenChange) onOpenChange(next); else setLocalOpen(next); }
   const [file, setFile] = useState<File | null>(null);
   const [pasted, setPasted] = useState("");
   const [consent, setConsent] = useState(false);
@@ -97,7 +101,7 @@ export function ResumeImport({ draft, onApply, disabled }: {
 
   return (
     <section className="resume-import" aria-label="Import resume">
-      <button type="button" className="secondary" aria-expanded={open} onClick={() => setOpen(!open)} disabled={disabled || busy}>
+      <button id="resume-import-toggle" type="button" className="secondary" aria-expanded={open} onClick={() => setOpen(!open)} disabled={disabled || busy}>
         {open ? "Hide resume import" : "Import resume (PDF, DOCX or text)"}
       </button>
       {notice && <p className="resume-import-notice" role="status">{notice}</p>}

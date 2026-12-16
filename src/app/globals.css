@@ -356,3 +356,24 @@ body { background: #f4f7f8; }
 .results-heading .pagination-buttons { justify-content: flex-end; }
 .resume-import-notice { font-size: .86rem; color: var(--muted); margin-top: .6rem; }
 .profile-personalization { margin-block: .5rem .75rem; font-size: .88rem; color: var(--accent); }
+
+/* Keep profile actions aligned and make optional resume discovery easy to find. */
+.profile > button, .resume-import > button {
+  display: block;
+  max-width: 100%;
+  margin: .55rem auto 0;
+}
+.intro-import-link {
+  display: inline;
+  color: var(--accent);
+  background: none;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  min-height: 0;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: .15em;
+}
+.intro-import-link:hover { text-decoration-thickness: 2px; }

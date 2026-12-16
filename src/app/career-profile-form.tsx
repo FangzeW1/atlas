@@ -10,6 +10,8 @@ export function CareerProfileForm({
   permanent,
   onRetry,
   onDelete,
+  resumeOpen,
+  onResumeOpenChange,
 }: {
   draft: ProfileDraft;
   onChange: (draft: ProfileDraft) => void;
@@ -19,6 +21,8 @@ export function CareerProfileForm({
   permanent: boolean;
   onRetry: () => void;
   onDelete: () => void;
+  resumeOpen?: boolean;
+  onResumeOpenChange?: (open: boolean) => void;
 }) {
   const limits = analysisRequestLimits;
   return (
@@ -32,7 +36,7 @@ export function CareerProfileForm({
           : "When signed out, entries stay in this page until you reload or leave. Sign in to keep a permanent profile. ATLAS sends your profile to Groq only when you choose Analyze relevance."}
       </p>
       <p className="profile-personalization">Results are automatically tailored to your profile across all filters. Matching terms are not confirmed qualifications.</p>
-      <ResumeImport draft={draft} onApply={onChange} disabled={mode === "saving" || mode === "deleting" || mode === "loading" || mode === "error"} />
+      <ResumeImport draft={draft} onApply={onChange} controlledOpen={resumeOpen} onOpenChange={onResumeOpenChange} disabled={mode === "saving" || mode === "deleting" || mode === "loading" || mode === "error"} />
       <div className="profile-grid">
         <label>
           Career interests (optional)

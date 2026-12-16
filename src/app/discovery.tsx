@@ -75,6 +75,7 @@ export function Discovery() {
   const resultsHeading = useRef<HTMLHeadingElement>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [resumeOpen, setResumeOpen] = useState(false);
   const [search, setSearch] = useState({ query: "" });
   const [state, setState] = useState<SearchState>({ status: "loading" });
 
@@ -217,6 +218,19 @@ export function Discovery() {
 
   return (
     <>
+      <div className="intro">
+        <h1>Discover where your skills belong.</h1>
+        <p>Explore career opportunities across industries, discover employers directly, and understand how their work aligns with your skills and interests.</p>
+        <p><button className="intro-import-link" type="button" onClick={() => {
+          setProfileOpen(true);
+          setResumeOpen(true);
+          requestAnimationFrame(() => {
+            const target = document.getElementById("resume-import-toggle");
+            target?.focus({ preventScroll: true });
+            target?.scrollIntoView({ block: "nearest" });
+          });
+        }}>Import your resume</button> to personalize your search, or explore without one.</p>
+      </div>
       <div className="discovery-workspace">
       <aside className="discovery-sidebar" aria-label="Discovery controls">
       <button className="secondary mobile-control" type="button" aria-expanded={filtersOpen} aria-controls="discovery-filters" onClick={() => setFiltersOpen(!filtersOpen)}>Filters {filtersOpen ? "−" : "+"}</button>
@@ -258,7 +272,7 @@ export function Discovery() {
       <div id="discovery-profile" className={`mobile-control-panel ${profileOpen ? "is-open" : ""}`}>
       <CareerProfileForm draft={draft} onChange={profile.change} error={prepared.error}
         mode={profile.mode} message={profile.message} permanent={profile.permanent}
-        onRetry={profile.retry} onDelete={profile.remove} />
+        onRetry={profile.retry} onDelete={profile.remove} resumeOpen={resumeOpen} onResumeOpenChange={setResumeOpen} />
       </div>
       </aside>
       <section className="results" aria-labelledby="results-title">
