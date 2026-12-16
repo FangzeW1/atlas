@@ -1203,3 +1203,31 @@ test("classification evidence is attached internally for Lever while filters sti
   assert.equal(role.workplaceEvidence.origin, "title");
   assert.deepEqual(filterOpportunities([role], { workplaceType: "remote" }), [role]);
 });
+
+
+test("fast discovery serves base listings while official deadline lookup continues", async t => {
+  const { retrieveDiscoveryBoard, isDiscoveryBoardUpdating } = require("./discovery-boards");
+  const employer = { name: "Cell Signaling Technology", provider: "greenhouse", boardId: "cellsignalingtechnology79" };
+  let finish;
+  const detail = new Promise(resolve => { finish = resolve; });
+  t.mock.method(globalThis, "fetch", async url => {
+    if (url.endsWith("?content=true")) return Response.json({ jobs: [{
+      id: 823451, title: "Software Engineer", content: "Build tools with Python.",
+      absolute_url: "https://job-boards.greenhouse.io/cellsignalingtechnology79/jobs/823451",
+    }] });
+    return detail;
+  });
+  try {
+    const first = await retrieveDiscoveryBoard(employer, true);
+    assert.equal(first.ok, true);
+    assert.equal(first.opportunities[0].deadlineEvidence.status, "not-detected");
+    assert.equal(isDiscoveryBoardUpdating(employer), true);
+    const shared = await retrieveDiscoveryBoard(employer, true);
+    assert.deepEqual(shared, first);
+    const completed = retrieveDiscoveryBoard(employer);
+    finish(Response.json({ id: 823451, application_deadline: "2027-03-05T12:00:00Z" }));
+    const refreshed = await completed;
+    assert.equal(refreshed.opportunities[0].deadlineEvidence.status, "explicit");
+    assert.equal(isDiscoveryBoardUpdating(employer), false);
+  } finally { finish(Response.json({ id: 823451 })); }
+});

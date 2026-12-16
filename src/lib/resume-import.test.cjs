@@ -13,7 +13,7 @@ require.extensions[".ts"] = (module, filename) => {
 };
 
 const {
-  extractPdf, extractDocx, normalizeResumeText, redactResume, validateResumeExtraction,
+  extractPdf, extractDocx, normalizeResumeText, redactResume, validateResumeExtraction, extractResumeLocally,
 } = require("./resume-import.ts");
 
 test("redacts contact details and refuses excessively long or unreadable text", () => {
@@ -103,4 +103,17 @@ test("reads DOCX paragraphs without unzipping files to disk", () => {
   assert.throws(() => extractDocx(Buffer.from("fake")), /invalid_file/);
   const zipBomb = makeDocx("a".repeat(251000));
   assert.throws(() => extractDocx(zipBomb), /file_too_complex/);
+});
+
+test("basic extraction recognizes resume sections, does not invent skills or infer interests", () => {
+  const text = redactResume("Jane Doe\njane@example.org\nTECHNICAL SKILLS\nPython, JavaScript, SQL\nEDUCATION\nBachelor of Science in Information Technology\nPROJECTS\nDeveloped a Next.js website using Docker.");
+  const result = extractResumeLocally(text);
+  assert.ok(result);
+  assert.ok(result.skills.some(item => item.value === "JavaScript"));
+  assert.ok(!result.skills.some(item => item.value === "Java"));
+  assert.ok(result.education.some(item => item.value.includes("Information Technology")));
+  assert.ok(result.experience.some(item => item.value.includes("Next.js")));
+  assert.deepEqual(result.careerInterests, []);
+  assert.deepEqual(validateResumeExtraction(result, text), result);
+  assert.doesNotMatch(JSON.stringify(result), /Jane Doe|jane@example.org/);
 });

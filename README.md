@@ -13,10 +13,10 @@ and save interesting listings privately.
 
 | Feature | Description |
 | --- | --- |
-| Discover | Explore registered employers across industries through Lever, Greenhouse, and Ashby job boards, with practical filters and optional résumé/profile-based relevance ranking. |
+| Discover | Explore registered employers across industries through Lever, Greenhouse, and Ashby job boards, with practical filters and optional resume/profile-based relevance ranking. |
 | Verify | Check application-page availability and inspect supporting evidence. |
 | Analyze | Receive personalized, evidence-grounded AI analysis based on an optional career profile. |
-| Import résumé | Extract supported skills, education, experience and optional suggested career interests from a PDF, DOCX or pasted text, then review before applying. |
+| Import resume | Extract supported skills, education, experience and optional suggested career interests from a PDF, DOCX or pasted text, then review before applying. |
 | Save | Create an account to privately save listings and a career profile, including autosaving edits and profile deletion. |
 
 ATLAS separates AI-generated analysis from independently checked availability
@@ -298,19 +298,19 @@ See the [production deployment runbook](deploy/production.md) for GHCR
 releases and manual deployment behind Traefik.
 
 
-## Résumé import privacy and limitations
+## Resume import privacy and limitations
 
-Open **Career profile → Import résumé** to upload a text-based PDF or DOCX
-(maximum 1.5 MB) or paste up to 14,000 characters of résumé text. Import
+Open **Career profile → Import resume** to upload a text-based PDF or DOCX
+(maximum 1.5 MB) or paste up to 14,000 characters of resume text. Import
 requires explicit consent to send redacted content to the configured Groq AI
 provider. ATLAS removes common emails, telephone numbers, URLs and street
 addresses before transmission, but automatic redaction is imperfect: remove
 sensitive information yourself. The service does not log, persist or cache
-résumé files or raw text. Accepted import data is processed in memory only.
+resume files or raw text. Accepted import data is processed in memory only.
 
-The model returns short extracted fields with verbatim résumé excerpts, which
+The model returns short extracted fields with verbatim resume excerpts, which
 ATLAS checks server-side. Entries with unsupported evidence are rejected.
-Career interests inferred from résumé material are suggestions and must be
+Career interests inferred from resume material are suggestions and must be
 explicitly selected before application. Every result is editable; existing
 nonempty profile fields are not overwritten by default. Once a user applies
 reviewed fields, normal account autosaving applies to signed-in users.
@@ -318,10 +318,12 @@ Applications for signed-out visitors use temporary page-memory profiles.
 
 Encrypted/scanned PDFs, OCR, ZIP-based legacy Word files, embedded graphics,
 complex PDF font encodings and exceptionally large documents are unsupported.
-If extraction fails, enter the profile manually. Résumé parsing and AI output
+If extraction fails, enter the profile manually. Resume parsing and AI output
 are not guaranteed to recover all information correctly. Groq may process
 redacted text under its own data-handling terms.
 
 ### Profile-based discovery
 
 Best profile match is the default sorting option. ATLAS ranks the full filtered list in the browser before pagination, using weighted exact words and phrases from skills, interests, experience and education. Title matches weigh more than description matches, and common terms weigh less. Zero-match listings remain visible; an empty or unmatched profile falls back to closing soonest. Ranking does not send profile text to an AI service or change profile persistence. It is a lexical discovery aid, not a qualification or hiring-probability score. Detailed AI analysis remains a separate, opt-in action.
+
+Discovery returns available boards within a short response budget and updates listings in the background as slower sources and optional deadline details complete. The interface indicates when results are still arriving. Resume import uses conservative exact-text extraction as a fallback if the AI service is unavailable; fallback suggestions are limited and still require review before applying.

@@ -63,7 +63,7 @@ const fields = [
 
 type SortOrder = "relevance" | "deadline" | "newest" | "employer";
 
-type Results = { employers: EmployerRetrievalStatus[]; opportunities: Opportunity[]; deadlineStats?: { confirmedUpcoming: number } };
+type Results = { updating?: boolean; employers: EmployerRetrievalStatus[]; opportunities: Opportunity[]; deadlineStats?: { confirmedUpcoming: number } };
 type SearchState =
   | { status: "loading" | "error" }
   | { status: "ready"; data: Results };
@@ -118,6 +118,9 @@ export function Discovery() {
   useEffect(() => {
     const controller = new AbortController();
 
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let received = false;
+    const deadline = Date.now() + 45_000;
     async function load() {
       try {
         const response = await fetch(`/api/opportunities?${search.query}`, {
@@ -126,14 +129,18 @@ export function Discovery() {
         });
         if (!response.ok) throw new Error("Discovery request failed");
         const data: Results = await response.json();
-        if (!controller.signal.aborted) setState({ status: "ready", data });
+        if (!controller.signal.aborted) {
+          received = true;
+          setState({ status: "ready", data });
+          if (data.updating && Date.now() < deadline) timer = setTimeout(() => void load(), 3_000);
+        }
       } catch {
-        if (!controller.signal.aborted) setState({ status: "error" });
+        if (!controller.signal.aborted && !received) setState({ status: "error" });
       }
     }
 
     void load();
-    return () => controller.abort();
+    return () => { controller.abort(); if (timer) clearTimeout(timer); };
   }, [search]);
 
   function searchFor(query: string) {
@@ -155,6 +162,7 @@ export function Discovery() {
 
   const results = state.status === "ready" ? state.data : null;
   const failed = results?.employers.filter((employer) => employer.status === "failed") ?? [];
+  const pendingCount = results?.employers.filter(employer => employer.status === "pending").length ?? 0;
   const allFailed = failed.length > 0 && failed.length === results?.employers.length;
   const opportunities = results?.opportunities;
   const terms = useMemo(() => profileTerms(draft), [draft]);
@@ -199,12 +207,14 @@ export function Discovery() {
   if (state.status === "loading") status = "Loading opportunities…";
   else if (state.status === "error") status = "Couldn’t load opportunities. Try again.";
   else if (allFailed) status = "No employer boards could be loaded. Try again.";
+  else if (!count && pendingCount) status = "Loading more employer boards…";
   else if (!count) {
     status = search.query
       ? "No opportunities match these filters on the boards that loaded."
       : "The boards that loaded returned no opportunities.";
   }
   if (failed.length && !allFailed) status += " Some employer boards couldn’t be loaded.";
+  if (results?.updating && count) status += " More listings or deadline details may still arrive.";
 
   return (
     <>
@@ -274,7 +284,7 @@ export function Discovery() {
             </ul>
           </details>
         )}
-        {state.status === "error" || failed.length > 0 ? (
+        {state.status === "error" || failed.length > 0 || results?.updating ? (
           <button className="secondary" type="button" onClick={() => searchFor(search.query)}>
             Retry search
           </button>

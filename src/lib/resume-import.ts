@@ -176,3 +176,38 @@ export function suggestedDraft(extraction: ResumeExtraction) {
     careerInterests: extraction.careerInterests.map((i) => i.value).join(", "),
   };
 }
+
+// A conservative, extractive fallback for unavailable AI. All values and quotes
+// are copied from redacted text, never inferred; review remains mandatory.
+export function extractResumeLocally(source: string): ResumeExtraction | null {
+  const output: ResumeExtraction = { skills: [], education: [], experience: [], careerInterests: [] };
+  const vocabulary = /(?<![\p{L}\p{N}_])(?:C\+\+|C#|\.NET|JavaScript|TypeScript|Node\.js|Next\.js|React(?:\.js)?|Vue(?:\.js)?|Python|Java|HTML5?|CSS3?|SQL|PostgreSQL|MySQL|SQLite|MongoDB|LanceDB|Django|Flask|FastAPI|Docker|Kubernetes|Traefik|Linux|GitHub(?: Actions)?|Git|AWS|Azure|Google Cloud|REST(?: APIs?)?|GraphQL|PowerShell|Bash|Excel|Tableau|Power BI|TensorFlow|PyTorch|RAG|machine learning|data analysis|project management|customer service|technical support)(?![\p{L}\p{N}_])/giu;
+  function add(key: keyof ResumeExtraction, value: string, quote: string, cap: number) {
+    if (!value || value.length > (key === "skills" ? 120 : 280) || quote.length > 350 ||
+      /\[(?:NAME|EMAIL|PHONE|URL|PROFILE LINK|ADDRESS|IDENTIFIER|PERSONAL DETAILS)\]/.test(value + quote) ||
+      output[key].length >= cap || output[key].some(item => item.value.toLowerCase() === value.toLowerCase())) return;
+    output[key].push({ value, quote });
+  }
+  for (const match of source.matchAll(vocabulary)) add("skills", match[0], match[0], 30);
+  let section: "education" | "experience" | "skills" | null = null;
+  for (const raw of source.split("\n")) {
+    const line = raw.trim();
+    if (!line) continue;
+    const heading = line.match(/^(technical skills|skills|education|work experience|professional experience|employment|experience|projects|selected projects|certifications|professional summary|summary|objective|awards|activities)\s*(?::\s*(.*))?$/i);
+    let content = line;
+    if (heading) {
+      const name = heading[1].toLowerCase();
+      section = name.includes("skills") ? "skills" : name === "education" ? "education" :
+        /experience|employment|projects/.test(name) ? "experience" : null;
+      content = heading[2] ?? "";
+    } else if (/^[A-Z][A-Z\s/&-]{3,}$/.test(line)) { section = null; continue; }
+    if (!content) continue;
+    if (section === "education" || /\b(?:Bachelor(?:'s)?|Master(?:'s)?|Associate(?:'s)?|B\.S\.|B\.A\.|M\.S\.|PhD)\b/i.test(content)) {
+      add("education", content.slice(0, 280), content.slice(0, 280), 5);
+    } else if (section === "experience" || /^(?:[•*–-]\s*)?(?:built|developed|implemented|designed|created|deployed|managed|maintained|tested|led|supported|automated)\b/i.test(content)) {
+      add("experience", content.slice(0, 280), content.slice(0, 280), 5);
+    }
+  }
+  return output.skills.length || output.education.length || output.experience.length
+    ? validateResumeExtraction(output, source) : null;
+}

@@ -87,7 +87,7 @@ export type EmployerRetrievalStatus = {
   companyName: string;
   sourceProvider: OpportunityProvider;
   boardId: string;
-  status: "success" | "failed";
+  status: "success" | "failed" | "pending";
   retrievedCount: number;
   filteredCount: number;
   opportunityCount: number;

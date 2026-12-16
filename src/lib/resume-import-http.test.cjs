@@ -63,8 +63,11 @@ test("import HTTP endpoint redacts sensitive information before Groq and validat
     assert.equal(providerCalls, 1);
     modelOutput.skills[0].value = "AWS";
     const denied = await handleResumeImport(post(source));
-    assert.equal(denied.status, 502);
-    assert.deepEqual(await denied.json(), { error: "invalid_analysis_response" });
+    assert.equal(denied.status, 200);
+    const basic = await denied.json();
+    assert.equal(basic.method, "basic");
+    assert.ok(basic.extraction.skills.some(item => item.value === "Python"));
+    assert.ok(!basic.extraction.skills.some(item => item.value === "AWS"));
   } finally {
     global.fetch = oldFetch;
     if (oldKey === undefined) delete process.env.GROQ_API_KEY; else process.env.GROQ_API_KEY = oldKey;
@@ -86,4 +89,24 @@ test("PDF upload yields a dedicated extraction error rather than blaming Groq", 
     assert.deepEqual(await response.json(), { error: "pdf_extraction_failed" });
     assert.equal(called, false);
   } finally { global.fetch = old; }
+});
+
+test("provider errors fall back to reviewable exact matches without exposing personal details", async t => {
+  t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 503 }));
+  const originalKey = process.env.GROQ_API_KEY;
+  const originalModel = process.env.GROQ_MODEL;
+  process.env.GROQ_API_KEY = "test-only";
+  process.env.GROQ_MODEL = "test-model";
+  try {
+    const result = await handleResumeImport(post(source));
+    assert.equal(result.status, 200);
+    const data = await result.json();
+    assert.equal(data.method, "basic");
+    assert.ok(data.extraction.skills.some(item => item.value === "Python"));
+    assert.deepEqual(data.extraction.careerInterests, []);
+    assert.doesNotMatch(JSON.stringify(data), /Jane Doe|jane@example.org/);
+  } finally {
+    if (originalKey === undefined) delete process.env.GROQ_API_KEY; else process.env.GROQ_API_KEY = originalKey;
+    if (originalModel === undefined) delete process.env.GROQ_MODEL; else process.env.GROQ_MODEL = originalModel;
+  }
 });

@@ -52,7 +52,8 @@ input, select, textarea { background: var(--surface); width: 100%; min-width: 0;
 input::placeholder { color: var(--muted); }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem 1rem; }
 button { min-height: 2.75rem; border: 1px solid transparent; border-radius: .45rem; padding: .5rem .95rem; font-weight: 650; cursor: pointer; }
-button:disabled { cursor: wait; }
+button:disabled { cursor: not-allowed; opacity: .55; }
+button[aria-busy="true"] { cursor: wait; }
 .primary { background: var(--accent); color: white; }
 .primary:hover { background: #104940; }
 .secondary { border-color: #899e9e; background: white; color: var(--accent); }
@@ -330,7 +331,7 @@ body { background: #f4f7f8; }
 }
 
 
-/* Résumé import is a progressive disclosure within the existing profile panel. */
+/* Resume import is a progressive disclosure within the existing profile panel. */
 .resume-import { margin-top: .9rem; }
 .resume-import-body { display: grid; gap: .75rem; margin-top: .75rem; padding: .85rem; background: var(--wash); border: 1px solid var(--line); border-radius: .55rem; min-width: 0; }
 .resume-import-body h3 { font-size: 1rem; }
@@ -346,3 +347,5 @@ body { background: #f4f7f8; }
 /* Explain ranking without suggesting a qualification or probability score. */
 .ranking-note { font-size: .88rem; color: var(--muted); margin-block: .5rem .75rem; }
 .ranking-match { font-size: .85rem; color: var(--accent); margin-top: .55rem; overflow-wrap: anywhere; }
+
+.resume-import-body button.primary:disabled { background: #b6c3c1; color: #435457; border-color: #b6c3c1; opacity: 1; }

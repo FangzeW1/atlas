@@ -1,6 +1,6 @@
 import { compareDeadlines, deadlineDate } from "../../../lib/deadline";
 import { EMPLOYERS } from "../../../lib/companies";
-import { retrieveDiscoveryBoard } from "../../../lib/discovery-boards";
+import { isDiscoveryBoardUpdating, retrieveDiscoveryBoard } from "../../../lib/discovery-boards";
 import { filterOpportunities } from "../../../lib/opportunities";
 import type {
   EmployerRetrievalStatus,
@@ -11,6 +11,15 @@ import type {
 function readFilter(searchParams: URLSearchParams, name: string) {
   const value = searchParams.get(name)?.trim();
   return value ? value : undefined;
+}
+
+// Bound the first response independently of the slower provider timeouts.
+const RESPONSE_BUDGET_MS = 4_500;
+async function withinBudget<T>(work: Promise<T>): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([work, new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), RESPONSE_BUDGET_MS); })]);
+  } finally { if (timer) clearTimeout(timer); }
 }
 
 export async function GET(request: Request) {
@@ -28,7 +37,7 @@ export async function GET(request: Request) {
       try {
         return {
           employer,
-          result: await retrieveDiscoveryBoard(employer),
+          result: await withinBudget(retrieveDiscoveryBoard(employer, true)),
         };
       } catch {
         return {
@@ -47,7 +56,12 @@ export async function GET(request: Request) {
   const employerStatuses: EmployerRetrievalStatus[] = [];
 
   for (const { employer, result } of results) {
-    if (result.ok) {
+    if (result === null) {
+      employerStatuses.push({
+        companyName: employer.name, sourceProvider: employer.provider, boardId: employer.boardId,
+        status: "pending", retrievedCount: 0, filteredCount: 0, opportunityCount: 0,
+      });
+    } else if (result.ok) {
       const classified = result.opportunities.map(opportunity => ({ ...opportunity, industry: employer.industry }));
       retrievedOpportunities.push(...classified);
       const filteredCount = filterOpportunities(
@@ -113,6 +127,7 @@ export async function GET(request: Request) {
 
   return Response.json({
     retrievedAt: new Date().toISOString(),
+    updating: employerStatuses.some(e => e.status === "pending") || EMPLOYERS.some(isDiscoveryBoardUpdating),
     deadlineStats,
     totalCount: opportunities.length,
     retrievedCount: retrievedOpportunities.length,

@@ -52,3 +52,36 @@ status="$(curl --noproxy '*' --silent --show-error --max-time 10 -o /dev/null -w
   "$base/api/auth/sign-up/email")"
 [[ "$status" == 204 ]]
 echo "Production image serves the app and can register an account using the migrated SQLite database."
+
+# Exercise the actual deployed PDF import route without relying on Groq.
+BASE="$base" ORIGIN="$origin" node --input-type=module <<'NODE'
+import assert from "node:assert/strict";
+const text = "Skills: Python and SQL. Developed web applications using Docker and JavaScript.";
+const stream = "BT /F1 12 Tf 40 700 Td (" + text + ") Tj ET";
+const objects = [
+  "<< /Type /Catalog /Pages 2 0 R >>",
+  "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+  "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+  "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+  "<< /Length " + Buffer.byteLength(stream) + " >>\nstream\n" + stream + "\nendstream",
+];
+let pdf = "%PDF-1.4\n";
+const offsets = [];
+for (const [i, object] of objects.entries()) {
+  offsets.push(Buffer.byteLength(pdf));
+  pdf += (i + 1) + " 0 obj\n" + object + "\nendobj\n";
+}
+const xref = Buffer.byteLength(pdf);
+pdf += "xref\n0 6\n0000000000 65535 f \n" + offsets.map(n => String(n).padStart(10, "0") + " 00000 n \n").join("") +
+  "trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n" + xref + "\n%%EOF\n";
+const form = new FormData();
+form.set("file", new File([pdf], "smoke.pdf", { type: "application/pdf" }));
+const response = await fetch(process.env.BASE + "/api/resume-import", {
+  method: "POST", headers: { Origin: process.env.ORIGIN }, body: form, signal: AbortSignal.timeout(20_000)
+});
+const data = await response.json();
+assert.equal(response.status, 200, JSON.stringify(data));
+assert.equal(data.method, "basic");
+assert.ok(data.extraction.skills.some(item => item.value === "Python"));
+console.log("Production PDF import and basic extraction passed.");
+NODE
