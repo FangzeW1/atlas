@@ -220,16 +220,7 @@ export function Discovery() {
     <>
       <div className="intro">
         <h1>Discover where your skills belong.</h1>
-        <p>Explore career opportunities across industries, discover employers directly, and understand how their work aligns with your skills and interests.</p>
-        <p><button className="intro-import-link" type="button" onClick={() => {
-          setProfileOpen(true);
-          setResumeOpen(true);
-          requestAnimationFrame(() => {
-            const target = document.getElementById("resume-import-toggle");
-            target?.focus({ preventScroll: true });
-            target?.scrollIntoView({ block: "nearest" });
-          });
-        }}>Import your resume</button> to personalize your search, or explore without one.</p>
+        <p>Explore career opportunities across industries and discover how your skills align with employers&apos; needs. Import your resume for a more personalized search.</p>
       </div>
       <div className="discovery-workspace">
       <aside className="discovery-sidebar" aria-label="Discovery controls">
